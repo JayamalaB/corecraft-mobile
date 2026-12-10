@@ -1,0 +1,173 @@
+{
+  "info": {
+    "name": "CoreCraft – Local server & DB check",
+    "description": "Manual checks that the local server is running and connected to MongoDB. Start the server first: `cd server && npm run dev`. The OTP is printed in the server terminal as `[SMS MOCK] OTP for +91...: 123456`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "phone", "value": "+919876543210" },
+    { "key": "role", "value": "customer" },
+    { "key": "otp", "value": "" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health check (server alive)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/public/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. App config (reads .env)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/public/app-config"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('has min versions', () => pm.expect(pm.response.json().data.minVersions).to.have.property('customer'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Catalogue (reads MongoDB)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/public/catalogue"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 (DB read works)', () => pm.response.to.have.status(200));",
+              "pm.test('data is an array', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Send OTP (writes to MongoDB)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/otp/send",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"role\": \"{{role}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 (OTP saved in DB)', () => pm.response.to.have.status(200));",
+              "console.log('Now copy the OTP from the server terminal into the collection variable \"otp\"');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Verify OTP (creates user, returns tokens)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/otp/verify",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"otp\": \"{{otp}}\",\n  \"role\": \"{{role}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 (user saved in DB)', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "if (d) {",
+              "  pm.collectionVariables.set('accessToken', d.accessToken);",
+              "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Refresh token",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/refresh",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().data;",
+              "if (d) {",
+              "  pm.collectionVariables.set('accessToken', d.accessToken);",
+              "  pm.collectionVariables.set('refreshToken', d.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Logout (needs access token)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/auth/logout",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
