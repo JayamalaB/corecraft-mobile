@@ -1,0 +1,17 @@
+name: corecraft_mobile
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+workspace:
+  - apps/customer_app
+  - apps/professional_app
+  - packages/core
+  - packages/design_system
+  - packages/auth
+  - packages/api_models
+  - packages/notifications
+
+dev_dependencies:
+  melos: ^8.10.2

@@ -1,0 +1,62 @@
+# Dart / Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+*.iml
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.config.dart
+**/generated/
+
+# IDE
+.idea/
+.vscode/
+*.iws
+*.ipr
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+
+# Firebase config (never commit — place manually per environment)
+google-services.json
+GoogleService-Info.plist
+**/android/app/google-services.json
+**/ios/Runner/GoogleService-Info.plist
+firebase_options.dart
+**/lib/firebase_options.dart
+
+# Env / secrets
+.env
+.env.*
+*.env
+secrets.json
+
+# Melos
+.melos_tool/
+
+# Gradle
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.java
+
+# iOS
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/Generated.xcconfig
+**/ios/.symlinks/
+**/ios/Pods/
+**/ios/Podfile.lock
+
+# Coverage
+coverage/
+lcov.info

@@ -1,0 +1,23 @@
+name: api_models
+description: Generated models from the CoreCraft backend OpenAPI spec. See README.md for the generation workflow.
+version: 0.0.1
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.4.15
+  freezed: ^2.5.7
+  json_serializable: ^6.9.5
+  flutter_lints: ^5.0.0

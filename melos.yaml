@@ -1,0 +1,72 @@
+name: corecraft_mobile
+repository: https://github.com/corecraft/corecraft-mobile
+
+packages:
+  - apps/**
+  - packages/**
+
+scripts:
+  bootstrap:
+    description: Bootstrap the workspace (get all dependencies).
+    run: melos exec -- flutter pub get
+    orderDependents: true
+
+  analyze:
+    description: Run dart analyze on all packages.
+    run: melos exec -- dart analyze --fatal-infos
+
+  format:
+    description: Format all Dart files.
+    run: melos exec -- dart format .
+
+  format:check:
+    description: Check formatting without making changes.
+    run: melos exec -- dart format --output=none --set-exit-if-changed .
+
+  test:
+    description: Run tests in all packages.
+    run: melos exec -- flutter test
+    packageFilters:
+      dirExists: test
+
+  build_runner:
+    description: Run build_runner in packages that need code generation.
+    run: >-
+      melos exec --depends-on="build_runner" --
+      dart run build_runner build --delete-conflicting-outputs
+
+  run:customer:
+    description: Run the customer app in dev flavor.
+    run: >-
+      flutter run --flavor dev -t lib/main_dev.dart
+    exec:
+      concurrency: 1
+    packageFilters:
+      scope: customer_app
+
+  run:pro:
+    description: Run the professional app in dev flavor.
+    run: >-
+      flutter run --flavor dev -t lib/main_dev.dart
+    exec:
+      concurrency: 1
+    packageFilters:
+      scope: professional_app
+
+  build:customer:apk:
+    description: Build customer app APK in dev flavor.
+    run: >-
+      flutter build apk --flavor dev -t lib/main_dev.dart
+    exec:
+      concurrency: 1
+    packageFilters:
+      scope: customer_app
+
+  build:pro:apk:
+    description: Build professional app APK in dev flavor.
+    run: >-
+      flutter build apk --flavor dev -t lib/main_dev.dart
+    exec:
+      concurrency: 1
+    packageFilters:
+      scope: professional_app

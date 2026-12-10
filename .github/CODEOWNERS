@@ -1,0 +1,18 @@
+# CoreCraft Monorepo — Code Owners
+#
+# Replace the placeholders below with the actual GitHub usernames before merging.
+# Format: <pattern> <owner1> [<owner2> ...]
+
+# Customer app — owned by the customer developer
+apps/customer_app/   @CUSTOMER_DEV
+
+# Professional / partner app — owned by the professional developer
+apps/professional_app/   @PRO_DEV
+
+# Shared packages — both developers must review
+packages/   @CUSTOMER_DEV @PRO_DEV
+
+# Root config (melos, CI, lints) — both
+melos.yaml   @CUSTOMER_DEV @PRO_DEV
+analysis_options.yaml   @CUSTOMER_DEV @PRO_DEV
+.github/   @CUSTOMER_DEV @PRO_DEV
