@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import { asyncHandler } from '../../shared/utils/asyncHandler.js';
+import { getAllCatalogueWithServices } from '../../modules/catalogue/catalogue.service.js';
+import { env } from '../../config/env.js';
+
+const router = Router();
+
+// GET /health
+router.get(
+  '/health',
+  asyncHandler(async (_req, res) => {
+    res.json({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  }),
+);
+
+// GET /catalogue
+router.get(
+  '/catalogue',
+  asyncHandler(async (_req, res) => {
+    const catalogue = await getAllCatalogueWithServices();
+    res.json({ data: catalogue });
+  }),
+);
+
+// GET /app-config — returns minimum required app versions from env
+router.get('/app-config', (_req, res) => {
+  res.json({
+    data: {
+      minVersions: {
+        customer: env.MIN_CUSTOMER_APP_VERSION,
+        professional: env.MIN_PROFESSIONAL_APP_VERSION,
+      },
+    },
+  });
+});
+
+export default router;
