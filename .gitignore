@@ -39,6 +39,9 @@ firebase_options.dart
 *.env
 secrets.json
 
+# Leftover top-level apps/ dir (VSCode-locked during restructure — delete manually with: rmdir /S /Q apps)
+/apps/
+
 # Melos
 .melos_tool/
 
@@ -60,3 +63,9 @@ secrets.json
 # Coverage
 coverage/
 lcov.info
+
+# Server
+server/node_modules/
+server/dist/
+server/.env
+server/coverage/

@@ -1,89 +1,40 @@
-# Contributing to CoreCraft Mobile
+# Contributing to CoreCraft
 
 ## Branch naming
 
-| Type | Pattern | Example |
-|------|---------|---------|
-| Customer feature | `feature/customer-<short-description>` | `feature/customer-service-request-flow` |
-| Professional feature | `feature/pro-<short-description>` | `feature/pro-earnings-chart` |
-| Bug fix | `fix/<short-description>` | `fix/auth-token-refresh-loop` |
-| Chore / tooling | `chore/<short-description>` | `chore/update-dependencies` |
-| Package change | `pkg/<package>-<description>` | `pkg/design-system-status-chip` |
+| Scope | Pattern | Example |
+|---|---|---|
+| Customer feature | `feature/customer-xxx` | `feature/customer-booking-list` |
+| Professional feature | `feature/pro-xxx` | `feature/pro-earnings-screen` |
+| Backend feature | `feature/server-xxx` | `feature/server-quotation-api` |
+| Bug fix | `fix/xxx` | `fix/otp-rate-limit` |
 
-## Git flow
+## Flow: `develop` → `main`
 
-```
-main  ◄── staging ◄── develop ◄── feature/* / fix/* / chore/*
-```
+1. Branch off `develop`.
+2. Open a PR against `develop`.
+3. CI must pass (lint, typecheck, test).
+4. `main` is the release branch — only hotfixes and release PRs merge directly.
 
-- Branch off `develop` for new work.
-- Open a PR to `develop`; staging and main are updated via separate promotion PRs.
-- Never push directly to `main` or `staging`.
+## API-first for new endpoints
 
-## Commit messages (Conventional Commits)
+**Agree the OpenAPI spec before writing any code.**
 
-```
-<type>(<scope>): <short summary>
+1. Update `src/docs/registry.ts` (or add schemas to the relevant module).
+2. Run `npm run openapi:export` and commit the updated `openapi/openapi.json`.
+3. Open a draft PR for the spec change. Get sign-off from at least one client-side owner.
+4. Only then implement the endpoint and the Flutter data layer in `client/packages/api_models`.
 
-<body — optional>
+## Shared model changes
 
-<footer — optional, e.g. Closes #123>
-```
+Schema changes that affect multiple modules or clients (User, ServiceRequest, Quotation) must be discussed in the PR description. Migrations are the responsibility of the author.
 
-**Types:** `feat` · `fix` · `chore` · `refactor` · `test` · `docs` · `ci` · `style`
+## Secrets
 
-**Scopes (examples):** `customer` · `pro` · `core` · `design-system` · `auth` · `notifications`
+- **Never commit `.env`** or any file containing real credentials.
+- Local `.env` files are gitignored. Use `.env.example` as the template.
+- For staging/prod, use the CI/CD secrets vault — not repo secrets.
 
-```bash
-# Good examples
-feat(customer): add service-request flow with quote comparison
-fix(core): handle 401 during token refresh race condition
-chore(ci): cache Flutter SDK between runs
-```
+## cd to the right subdirectory
 
-## Pull request rules
-
-1. All PRs require at least **one approval** from a code owner (see `.github/CODEOWNERS`).
-2. Changes to `packages/` must be approved by **both developers**.
-3. CI must be green (`format:check`, `analyze`, `test`) before merging.
-4. Keep PRs small and focused; prefer multiple targeted PRs over one large one.
-5. Use the PR template — fill in every section.
-
-## Adding a new feature folder
-
-Follow the existing pattern exactly:
-
-```
-lib/features/<feature_name>/
-├── data/
-│   ├── models/         # JSON/freezed models
-│   └── repositories/   # Repository implementations
-├── domain/
-│   ├── entities/       # Pure Dart entities (no Flutter/framework deps)
-│   ├── repositories/   # Abstract repository interfaces
-│   └── usecases/       # Single-responsibility use cases
-└── presentation/
-    ├── bloc/           # BLoC events, states, bloc class
-    └── screens/        # Screen widgets
-```
-
-Then:
-1. Register any new `@injectable` classes by running `melos build_runner`.
-2. Add a route in `lib/app/router.dart`.
-3. Update the bottom-nav shell if the new screen is a top-level destination.
-
-## Code style
-
-- Run `melos format` before committing.
-- Run `melos analyze` — no errors or warnings allowed.
-- Keep generated files (`.g.dart`, `.freezed.dart`, `.config.dart`) out of commits — they are in `.gitignore` and must be regenerated locally via `melos build_runner`.
-- Never commit Firebase config files.
-
-## Shared package changes
-
-When editing `packages/`:
-
-1. Consider backward compatibility — both apps depend on these packages.
-2. Run `melos bootstrap` after changing a pubspec.
-3. Run `melos analyze` across the whole monorepo, not just the changed package.
-4. Update the package's `CHANGELOG.md` (follow keep-a-changelog format).
+Client commands run from `client/`; server commands run from `server/`. Do not run `flutter` or `melos` from the repo root, and do not run `npm` or `node` from `client/`.

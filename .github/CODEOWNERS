@@ -3,16 +3,19 @@
 # Replace the placeholders below with the actual GitHub usernames before merging.
 # Format: <pattern> <owner1> [<owner2> ...]
 
-# Customer app — owned by the customer developer
-apps/customer_app/   @CUSTOMER_DEV
+# --- Client (Flutter) ---
+client/apps/customer_app/        @CUSTOMER_DEV
+client/apps/professional_app/    @PRO_DEV
+client/packages/                 @CUSTOMER_DEV @PRO_DEV
+client/melos.yaml                @CUSTOMER_DEV @PRO_DEV
+client/analysis_options.yaml     @CUSTOMER_DEV @PRO_DEV
 
-# Professional / partner app — owned by the professional developer
-apps/professional_app/   @PRO_DEV
+# --- Server (Node.js) ---
+server/src/routes/customer/      @CUSTOMER_DEV
+server/src/routes/professional/  @PRO_DEV
+server/src/routes/admin/         @ADMIN_DEV
+server/src/modules/              @CUSTOMER_DEV @PRO_DEV
+server/src/shared/               @CUSTOMER_DEV @PRO_DEV
 
-# Shared packages — both developers must review
-packages/   @CUSTOMER_DEV @PRO_DEV
-
-# Root config (melos, CI, lints) — both
-melos.yaml   @CUSTOMER_DEV @PRO_DEV
-analysis_options.yaml   @CUSTOMER_DEV @PRO_DEV
-.github/   @CUSTOMER_DEV @PRO_DEV
+# --- Root / CI ---
+.github/                         @CUSTOMER_DEV @PRO_DEV

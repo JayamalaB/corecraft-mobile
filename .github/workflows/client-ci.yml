@@ -1,15 +1,20 @@
-name: CI
+name: Client CI
 
 on:
   pull_request:
     branches:
       - main
       - develop
+    paths:
+      - 'client/**'
 
 jobs:
   build:
     name: Format · Analyze · Test
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
 
     steps:
       - name: Checkout
