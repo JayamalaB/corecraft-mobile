@@ -28,4 +28,6 @@ const serviceSchema = new Schema<IService>(
   { timestamps: true },
 );
 
+serviceSchema.index({ name: 'text', description: 'text' });
+
 export const Service = model<IService>('Service', serviceSchema);

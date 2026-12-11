@@ -29,6 +29,7 @@ export interface IBooking extends Document {
   taxAmount: number;
   total: number;
   paymentStatus: 'unpaid' | 'paid' | 'refunded';
+  paymentMode?: 'online' | 'offline';
   cancelReason?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -73,6 +74,7 @@ const bookingSchema = new Schema<IBooking>(
       enum: ['unpaid', 'paid', 'refunded'],
       default: 'unpaid',
     },
+    paymentMode: { type: String, enum: ['online', 'offline'] },
     cancelReason: String,
   },
   { timestamps: true },

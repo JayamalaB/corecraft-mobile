@@ -10,6 +10,8 @@ import { Enquiry } from '../../modules/enquiries/enquiry.model.js';
 import { Review } from '../../modules/reviews/review.model.js';
 import { Complaint } from '../../modules/complaints/complaint.model.js';
 import { Payment } from '../../modules/payments/payment.model.js';
+import { Service } from '../../modules/catalogue/service.model.js';
+import { Notification } from '../../modules/notifications/notification.model.js';
 import { lookupPrice } from '../../modules/catalogue/catalogue.service.js';
 import { nextCode } from '../../modules/system/counter.model.js';
 
@@ -65,8 +67,9 @@ router.get(
 );
 
 const addressSchema = z.object({
-  label: z.enum(['Home', 'Work', 'Other']).default('Home'),
+  label: z.enum(['Home', 'Work', 'Shop', 'Office', 'Other']).default('Home'),
   line1: z.string().min(1).max(200),
+  landmark: z.string().max(200).optional(),
   area: z.string().optional(),
   city: z.string().optional(),
   pincode: z.string().optional(),
@@ -84,7 +87,6 @@ router.post(
     if (body.isDefault) {
       customer.addresses.forEach((a) => { a.isDefault = false; });
     }
-    // If first address, make it default
     if (customer.addresses.length === 0) body.isDefault = true;
 
     customer.addresses.push(body as (typeof customer.addresses)[0]);
@@ -154,6 +156,7 @@ router.get(
       Booking.find(filter)
         .select('-adminNote')
         .populate('service', 'name icon image bookingType')
+        .populate('professional', 'name phone rating')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -172,6 +175,7 @@ const createBookingSchema = z.object({
   city: z.string().min(1).max(100),
   zone: z.string().max(100).default(''),
   customerNote: z.string().max(500).optional(),
+  paymentMode: z.enum(['online', 'offline']).default('offline'),
 });
 
 router.post(
@@ -192,6 +196,7 @@ router.post(
       city: body.city,
       zone: body.zone,
       customerNote: body.customerNote,
+      paymentMode: body.paymentMode,
       status: 'pending',
       timeline: [{ status: 'pending', byName: 'Customer', at: new Date() }],
       ...pricing,
@@ -207,7 +212,7 @@ router.get(
     const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) })
       .select('-adminNote')
       .populate('service', 'name icon image bookingType')
-      .populate('professional', 'name phone')
+      .populate('professional', 'name phone rating')
       .lean();
     if (!booking) throw AppError.notFound('Booking');
     res.json({ data: booking });
@@ -243,7 +248,7 @@ router.get(
   '/bookings/:id/payment',
   asyncHandler(async (req, res) => {
     const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) })
-      .select('code status paymentStatus total')
+      .select('code status paymentStatus paymentMode total')
       .lean();
     if (!booking) throw AppError.notFound('Booking');
 
@@ -257,6 +262,7 @@ router.get(
 
 const reviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
+  tags: z.array(z.string().max(50)).max(10).default([]),
   comment: z.string().max(1000).optional(),
 });
 
@@ -264,7 +270,7 @@ router.post(
   '/bookings/:id/review',
   validate(reviewSchema),
   asyncHandler(async (req, res) => {
-    const { rating, comment } = req.body as z.infer<typeof reviewSchema>;
+    const { rating, tags, comment } = req.body as z.infer<typeof reviewSchema>;
     const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) });
     if (!booking) throw AppError.notFound('Booking');
     if (booking.status !== 'completed') {
@@ -281,6 +287,7 @@ router.post(
       customer: customerId(req),
       professional: booking.professional,
       rating,
+      tags,
       comment,
     });
 
@@ -317,8 +324,12 @@ router.get(
 
 const createEnquirySchema = z.object({
   serviceId: z.string().min(1),
-  title: z.string().min(1).max(200),
+  title: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional(),
+  propertyType: z.string().max(50).optional(),
+  scheduledAt: z.string().datetime().optional(),
+  timeSlot: z.enum(['morning', 'afternoon', 'evening']).optional(),
+  addressText: z.string().max(300).optional(),
   city: z.string().min(1).max(100),
   media: z.array(z.string().url()).max(5).default([]),
 });
@@ -328,14 +339,26 @@ router.post(
   validate(createEnquirySchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createEnquirySchema>;
+
+    // Auto-generate title from service name if not provided
+    let title = body.title;
+    if (!title) {
+      const svc = await Service.findById(body.serviceId).select('name').lean();
+      title = svc?.name ?? 'Service Request';
+    }
+
     const code = await nextCode('ENQ');
 
     const enquiry = await Enquiry.create({
       code,
       customer: customerId(req),
       service: body.serviceId,
-      title: body.title,
+      title,
       description: body.description,
+      propertyType: body.propertyType,
+      scheduledAt: body.scheduledAt ? new Date(body.scheduledAt) : undefined,
+      timeSlot: body.timeSlot,
+      addressText: body.addressText,
       city: body.city,
       media: body.media,
       status: 'open',
@@ -358,14 +381,15 @@ router.get(
 );
 
 const quoteRespondSchema = z.object({
-  action: z.enum(['approve', 'reject']),
+  action: z.enum(['approve', 'reject', 'request_changes']),
+  note: z.string().max(500).optional(),
 });
 
 router.post(
   '/enquiries/:id/quotes/:quoteId/respond',
   validate(quoteRespondSchema),
   asyncHandler(async (req, res) => {
-    const { action } = req.body as z.infer<typeof quoteRespondSchema>;
+    const { action, note } = req.body as z.infer<typeof quoteRespondSchema>;
     const enquiry = await Enquiry.findOne({ _id: req.params.id, customer: customerId(req) });
     if (!enquiry) throw AppError.notFound('Enquiry');
     if (!['open', 'quoted'].includes(enquiry.status)) {
@@ -375,14 +399,22 @@ router.post(
     const quote = enquiry.quotes.find((q) => q._id.toString() === req.params.quoteId);
     if (!quote) throw AppError.notFound('Quote');
 
-    quote.customerStatus = action === 'approve' ? 'approved' : 'rejected';
-
     if (action === 'approve') {
-      // Reject all other pending quotes
+      quote.customerStatus = 'approved';
       enquiry.quotes.forEach((q) => {
         if (q._id.toString() !== req.params.quoteId) q.customerStatus = 'rejected';
       });
       enquiry.status = 'accepted';
+    } else if (action === 'reject') {
+      quote.customerStatus = 'rejected';
+    } else {
+      // request_changes — mark as revision_requested, add note to description
+      quote.customerStatus = 'revision_requested';
+      if (note) {
+        enquiry.description = enquiry.description
+          ? `${enquiry.description}\n\n[Revision request]: ${note}`
+          : `[Revision request]: ${note}`;
+      }
     }
 
     await enquiry.save();
@@ -396,7 +428,7 @@ router.get(
   '/complaints',
   asyncHandler(async (req, res) => {
     const complaints = await Complaint.find({ customer: customerId(req) })
-      .select('-notes')           // internal notes never sent to app
+      .select('-notes')
       .sort({ createdAt: -1 })
       .lean();
     res.json({ data: complaints });
@@ -438,6 +470,48 @@ router.post(
     });
 
     res.status(201).json({ data: complaint });
+  }),
+);
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+
+router.get(
+  '/notifications',
+  asyncHandler(async (req, res) => {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
+
+    const [notifications, total, unreadCount] = await Promise.all([
+      Notification.find({ customer: customerId(req) })
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments({ customer: customerId(req) }),
+      Notification.countDocuments({ customer: customerId(req), isRead: false }),
+    ]);
+
+    res.json({ data: notifications, meta: { total, page, limit, unreadCount } });
+  }),
+);
+
+router.put(
+  '/notifications/:id/read',
+  asyncHandler(async (req, res) => {
+    await Notification.updateOne(
+      { _id: req.params.id, customer: customerId(req) },
+      { isRead: true },
+    );
+    res.json({ message: 'Marked as read' });
+  }),
+);
+
+router.put(
+  '/notifications/read-all',
+  asyncHandler(async (req, res) => {
+    await Notification.updateMany({ customer: customerId(req), isRead: false }, { isRead: true });
+    res.json({ message: 'All notifications marked as read' });
   }),
 );
 

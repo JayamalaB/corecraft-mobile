@@ -21,8 +21,8 @@ router.post(
   otpLimiter,
   validate(sendSchema),
   asyncHandler(async (req, res) => {
-    await sendOtp(req.body.phone as string);
-    res.json({ message: 'OTP sent' });
+    const { retryAfterSeconds } = await sendOtp(req.body.phone as string);
+    res.json({ message: 'OTP sent', retryAfterSeconds });
   }),
 );
 

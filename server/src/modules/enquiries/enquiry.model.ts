@@ -1,11 +1,23 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
-export type QuoteCustomerStatus = 'pending' | 'approved' | 'rejected';
+export type QuoteCustomerStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested';
+
+export interface ILineItem {
+  name: string;
+  qty: number;
+  unitPrice: number;
+  total: number;
+}
 
 export interface IQuote {
   _id: Types.ObjectId;
   professional: Types.ObjectId;
   amount: number;
+  lineItems: ILineItem[];
+  version: number;
+  validTill?: Date;
+  discount: number;
+  teamNote?: string;
   message?: string;
   etaDays?: number;
   customerStatus: QuoteCustomerStatus;
@@ -21,6 +33,10 @@ export interface IEnquiry extends Document {
   service: Types.ObjectId;
   title: string;
   description?: string;
+  propertyType?: string;
+  scheduledAt?: Date;
+  timeSlot?: 'morning' | 'afternoon' | 'evening';
+  addressText?: string;
   city?: string;
   media: string[];
   status: 'open' | 'quoted' | 'accepted' | 'closed';
@@ -31,15 +47,30 @@ export interface IEnquiry extends Document {
   updatedAt: Date;
 }
 
+const lineItemSchema = new Schema<ILineItem>(
+  {
+    name: { type: String, required: true },
+    qty: { type: Number, required: true, min: 1 },
+    unitPrice: { type: Number, required: true },
+    total: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
 const quoteSchema = new Schema<IQuote>(
   {
     professional: { type: Schema.Types.ObjectId, ref: 'Professional', required: true },
     amount: { type: Number, required: true },
+    lineItems: [lineItemSchema],
+    version: { type: Number, default: 1 },
+    validTill: Date,
+    discount: { type: Number, default: 0 },
+    teamNote: String,
     message: String,
     etaDays: Number,
     customerStatus: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: ['pending', 'approved', 'rejected', 'revision_requested'],
       default: 'pending',
     },
     flagged: { type: Boolean, default: false },
@@ -56,6 +87,10 @@ const enquirySchema = new Schema<IEnquiry>(
     service: { type: Schema.Types.ObjectId, ref: 'Service', required: true },
     title: { type: String, required: true },
     description: String,
+    propertyType: String,
+    scheduledAt: Date,
+    timeSlot: { type: String, enum: ['morning', 'afternoon', 'evening'] },
+    addressText: String,
     city: String,
     media: [String],
     status: {

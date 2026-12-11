@@ -2,8 +2,9 @@ import { Schema, model, Document, Types } from 'mongoose';
 
 export interface IAddress {
   _id: Types.ObjectId;
-  label: 'Home' | 'Work' | 'Other';
+  label: 'Home' | 'Work' | 'Shop' | 'Office' | 'Other';
   line1: string;
+  landmark?: string;
   area?: string;
   city?: string;
   pincode?: string;
@@ -31,8 +32,9 @@ export interface ICustomer extends Document {
 
 const addressSchema = new Schema<IAddress>(
   {
-    label: { type: String, enum: ['Home', 'Work', 'Other'], default: 'Home' },
+    label: { type: String, enum: ['Home', 'Work', 'Shop', 'Office', 'Other'], default: 'Home' },
     line1: { type: String, required: true },
+    landmark: String,
     area: String,
     city: String,
     pincode: String,

@@ -10,13 +10,19 @@ removed, or had their type changed.
 
 ### `customers`
 
+**`addresses[]` subdocument — new/changed fields:**
+
+| Field | Type | Default | Purpose |
+|-------|------|---------|---------|
+| `addresses[].label` | `String` enum | `'Home'` | Added `'Shop'` and `'Office'` to the existing `'Home' \| 'Work' \| 'Other'` enum |
+| `addresses[].landmark` | `String` | — | Optional landmark ("Near bus stand") |
+
+**Top-level new fields:**
+
 | Field | Type | Default | Purpose |
 |-------|------|---------|---------|
 | `deviceTokens` | `String[]` | `[]` | FCM push-notification tokens (multiple devices) |
 | `lastLoginAt` | `Date` | — | Timestamp of the customer's most recent OTP login |
-
-> `otpCode` and `otpExpiry` are **not stored** on the customer document. OTP state lives
-> in the separate `otprecords` collection (see below) and is deleted once verified.
 
 ---
 
@@ -29,31 +35,86 @@ removed, or had their type changed.
 
 ---
 
+### `bookings`
+
+| Field | Type | Default | Purpose |
+|-------|------|---------|---------|
+| `paymentMode` | `String` enum | — | `'online'` (Razorpay) or `'offline'` (cash/UPI to technician). Set at booking creation by the customer. |
+
+---
+
+### `enquiries`
+
+**New top-level fields:**
+
+| Field | Type | Default | Purpose |
+|-------|------|---------|---------|
+| `propertyType` | `String` | — | Home / Shop / Office / Other — from the requirements form |
+| `scheduledAt` | `Date` | — | Customer's preferred appointment date |
+| `timeSlot` | `String` enum | — | `'morning' \| 'afternoon' \| 'evening'` |
+| `addressText` | `String` | — | Full address text for the job site |
+
+**`quotes[]` subdocument — new fields:**
+
+| Field | Type | Default | Purpose |
+|-------|------|---------|---------|
+| `quotes[].lineItems` | `Array` | `[]` | Itemised breakdown: `{ name, qty, unitPrice, total }` |
+| `quotes[].version` | `Number` | `1` | Version counter; incremented by admin on each revision |
+| `quotes[].validTill` | `Date` | — | Quotation validity date shown on screen |
+| `quotes[].discount` | `Number` | `0` | Discount amount in ₹ |
+| `quotes[].teamNote` | `String` | — | Note from the CoreCraft team shown to customer (e.g. "Price includes 1 year support") |
+| `quotes[].customerStatus` | enum | — | Added `'revision_requested'` to existing `'pending' \| 'approved' \| 'rejected'` |
+
+---
+
+### `reviews`
+
+| Field | Type | Default | Purpose |
+|-------|------|---------|---------|
+| `tags` | `String[]` | `[]` | Customer-selected "What went well?" tags (e.g. `["On time", "Professional"]`) |
+
+---
+
 ## New Collections Added by the Mobile App
 
-These collections are created and owned by the mobile-app backend. The admin panel may
-read them freely but should treat them as owned by the mobile backend.
+These collections are created and owned by the mobile-app backend.
 
 ---
 
 ### `otprecords`
 
-Stores OTP state during login. Each record is auto-deleted after **5 minutes** (TTL index
-on `createdAt`).
+Stores OTP state during login. Each record is auto-deleted after **5 minutes** (TTL index).
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `phone` | `String` | ✓ | Customer phone number (indexed) |
+| `phone` | `String` | ✓ | Customer phone number |
+| `role` | `String` | ✓ | `'customer'` |
 | `hash` | `String` | ✓ | bcrypt hash of the 6-digit OTP |
 | `expiresAt` | `Date` | ✓ | 5 minutes from creation |
-| `attempts` | `Number` | — | Verification attempt counter (max 3) |
-| `createdAt` | `Date` | — | TTL base field (auto-indexed) |
+| `attempts` | `Number` | — | Verification attempt counter (max 5) |
+| `createdAt` | `Date` | — | TTL base field |
+
+---
+
+### `notifications`
+
+In-app notifications for the customer. Auto-deleted after **90 days** (TTL index).
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `customer` | `ObjectId → customers` | ✓ | |
+| `type` | `String` enum | ✓ | `booking_update \| payment \| quote_received \| review_reminder \| system` |
+| `title` | `String` | ✓ | Notification heading |
+| `body` | `String` | ✓ | Notification text |
+| `data` | `Map<String,String>` | — | Extra key-value pairs (e.g. `{bookingId: "..."}`) |
+| `isRead` | `Boolean` | — | Default `false` |
+| `createdAt` | `Date` | — | TTL base field |
 
 ---
 
 ### `counters`
 
-Auto-increment counters for human-readable codes like `BK-00001`.
+Auto-increment counters for human-readable codes.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -70,23 +131,21 @@ Key-value store for runtime configuration (tax %, visit charge defaults, etc.).
 |-------|------|-------|
 | `_id` | `String` | Setting key |
 | `value` | `Mixed` | JSON value |
-| `updatedAt` | `Date` | Last change time |
 
 ---
 
 ### `subcategories`
 
-Sub-categories for the service catalogue (optional grouping under a category).
+Sub-categories for the service catalogue.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `category` | `ObjectId → categories` | ✓ | Parent category |
-| `name` | `String` | ✓ | Subcategory name |
-| `icon` | `String` | — | Icon URL or name |
-| `image` | `String` | — | Image URL |
+| `name` | `String` | ✓ | |
+| `icon` | `String` | — | |
+| `image` | `String` | — | |
 | `order` | `Number` | — | Display sort order (default `0`) |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
 
 ---
 
@@ -96,130 +155,95 @@ Cities (and their zones/pincodes) where the app operates.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `city` | `String` | ✓ | Unique. E.g., `"Chennai"` |
-| `state` | `String` | — | Default `"Tamil Nadu"` |
-| `zones` | `Array` | — | Each zone: `{ name, pincodes[] }` |
+| `city` | `String` | ✓ | Unique |
+| `state` | `String` | — | Default `'Tamil Nadu'` |
+| `zones` | `Array` | — | Each: `{ name, pincodes[] }` |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
 
 ---
 
 ### `prices`
 
-Price configuration per service, city, and zone. Supports a **three-level fallback**:
-most specific (`city + zone`) → city-only (`city + zone: ""`) → global (`city: "" + zone: ""`).
+Price configuration per service, city, and zone. Three-level fallback:
+`city + zone` → `city only` → `global (city: "")`.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `service` | `ObjectId → services` | ✓ | |
 | `city` | `String` | ✓ | `""` = global row |
 | `zone` | `String` | ✓ | `""` = city-wide row |
-| `basePrice` | `Number` | ✓ | Service base price |
-| `visitCharge` | `Number` | ✓ | Visit/travel charge |
-| `taxPercent` | `Number` | — | Overrides default from `settings` |
+| `basePrice` | `Number` | ✓ | |
+| `visitCharge` | `Number` | ✓ | |
+| `taxPercent` | `Number` | — | Overrides `settings.pricing.defaultTaxPercent` |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
 
 **Unique index:** `(service, city, zone)`
 
 ---
 
-### `enquiries`
+### `enquiries` *(new collection)*
 
-Project-type service requests where the customer posts a requirement and professionals
-submit quotes. Created when `services.bookingType === "enquiry"`.
+Project-type requests where the customer posts a job and professionals quote.
+Used when `services.bookingType === "enquiry"`.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `code` | `String` | ✓ | Unique. Format: `ENQ-00001` |
 | `customer` | `ObjectId → customers` | ✓ | |
 | `service` | `ObjectId → services` | ✓ | |
-| `title` | `String` | ✓ | Brief description of the job |
-| `description` | `String` | — | Longer details |
-| `city` | `String` | — | Location |
-| `media` | `String[]` | — | Uploaded image/video URLs |
-| `status` | `String` | — | `open` → `quoted` → `accepted` → `closed` |
-| `quotes` | `Array` | — | Embedded quote subdocuments (see below) |
+| `title` | `String` | ✓ | Auto-generated from service name if not provided |
+| `description` | `String` | — | |
+| `propertyType` | `String` | — | Home / Shop / Office / Other |
+| `scheduledAt` | `Date` | — | Preferred appointment date |
+| `timeSlot` | `String` enum | — | `morning \| afternoon \| evening` |
+| `addressText` | `String` | — | Job site address |
+| `city` | `String` | — | |
+| `media` | `String[]` | — | Uploaded image/video URLs (max 5) |
+| `status` | `String` enum | — | `open → quoted → accepted → closed` |
+| `quotes` | `Array` | — | Embedded quote subdocuments |
 | `adminNote` | `String` | — | **Internal only — never sent to app** |
 | `closeReason` | `String` | — | |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
-
-**Embedded `quotes` subdocument:**
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `professional` | `ObjectId → professionals` | |
-| `amount` | `Number` | Quoted price |
-| `message` | `String` | Professional's message |
-| `etaDays` | `Number` | Estimated completion days |
-| `customerStatus` | `String` | `pending` / `approved` / `rejected` |
-| `flagged` | `Boolean` | Admin flag for review |
-| `flagReason` | `String` | **Internal only — never sent to app** |
-| `createdAt` | `Date` | |
 
 ---
 
 ### `banners`
 
-Promotional banners for the app home screen.
-
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `title` | `String` | — | Display title |
-| `imageUrl` | `String` | ✓ | Full image URL |
+| `title` | `String` | — | |
+| `imageUrl` | `String` | ✓ | |
 | `link` | `String` | — | Deep-link or external URL |
-| `order` | `Number` | — | Display sort order (default `0`) |
+| `order` | `Number` | — | Default `0` |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
 
 ---
 
 ### `faqs`
 
-Frequently asked questions shown in the app.
-
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `question` | `String` | ✓ | |
 | `answer` | `String` | ✓ | HTML or plain text |
-| `order` | `Number` | — | Display sort order (default `0`) |
+| `order` | `Number` | — | Default `0` |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
 
 ---
 
 ### `contentpages`
 
-Static content pages (terms, privacy policy, etc.) managed from the admin panel.
-
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `key` | `String` | ✓ | Unique. One of: `terms`, `privacy`, `cancellation_policy`, `refund_policy`, `about` |
-| `title` | `String` | ✓ | Page heading |
+| `key` | `String` | ✓ | Unique. One of: `terms \| privacy \| cancellation_policy \| refund_policy \| about` |
+| `title` | `String` | ✓ | |
 | `body` | `String` | ✓ | HTML content |
 | `isActive` | `Boolean` | — | Default `true` |
-| `createdAt` / `updatedAt` | `Date` | — | Timestamps |
-
----
-
-## Existing Collections — No Changes
-
-The following collections are **read-only** from the mobile app backend and were not
-modified:
-
-- `categories` — read for home screen catalogue
-- `services` — read for booking flow
-- `professionals` — read for booking assignment display (name, phone only)
-- `bookings` — mobile app creates and reads; admin panel continues to manage status
-- `payments` — mobile app reads only; admin panel manages
-- `reviews` — mobile app creates; admin panel can hide/show
-- `complaints` — mobile app creates; admin panel manages
 
 ---
 
 ## Security Notes
 
-1. **Internal notes** on `complaints` (`notes[].internal === true`) and **flagged quote
-   reasons** on `enquiries` (`quotes[].flagReason`) are **never returned to the mobile app**.
-2. `otprecords` are deleted (via TTL) within 5 minutes and never exposed via API.
-3. Customer `blockReason`, `blockedAt`, `blockedBy` are never returned to the customer app.
+1. `enquiries.adminNote` and `quotes[].flagReason` are **never returned to the mobile app**.
+2. `complaints.notes[]` (all, internal and public) are **never returned to the mobile app**.
+3. `customers.blockReason`, `blockedAt`, `blockedBy` are **never returned to the customer app**.
+4. `otprecords` are deleted by MongoDB TTL within 5 minutes and never exposed via API.
+5. Customer `deviceTokens` are **never returned** to the customer — write-only from the app.

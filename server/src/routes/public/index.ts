@@ -119,6 +119,26 @@ router.get(
   }),
 );
 
+// GET /catalogue/search?q=&city=  — search services by name
+router.get(
+  '/catalogue/search',
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q ?? '').trim();
+    if (!q) { res.json({ data: [] }); return; }
+
+    const services = await Service.find({
+      isActive: true,
+      $text: { $search: q },
+    })
+      .select('name description icon image bookingType category subCategory')
+      .populate('category', 'name icon')
+      .limit(20)
+      .lean();
+
+    res.json({ data: services });
+  }),
+);
+
 // GET /catalogue/services/:id — single service detail + price for a city/zone
 router.get(
   '/catalogue/services/:id',

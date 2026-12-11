@@ -23,7 +23,7 @@ export function signAccessToken(customerId: string): string {
   );
 }
 
-export async function sendOtp(phone: string): Promise<void> {
+export async function sendOtp(phone: string): Promise<{ retryAfterSeconds: number }> {
   const since = new Date(Date.now() - OTP_RATE_WINDOW_MS);
   const recentCount = await OtpRecord.countDocuments({ phone, role: 'customer', createdAt: { $gte: since } });
   if (recentCount >= OTP_RATE_LIMIT) {
@@ -40,6 +40,8 @@ export async function sendOtp(phone: string): Promise<void> {
   logger.info({ phone, otp }, '📱 [MOCK SMS] OTP for customer login');
   // eslint-disable-next-line no-console
   console.log(`\n🔐 OTP for ${phone}: ${otp}\n`);
+
+  return { retryAfterSeconds: Math.round(OTP_TTL_MS / 1000) };
 }
 
 export async function verifyOtp(phone: string, otp: string): Promise<{ accessToken: string; customer: object }> {

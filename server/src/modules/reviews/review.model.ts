@@ -6,6 +6,7 @@ export interface IReview extends Document {
   customer: Types.ObjectId;
   professional: Types.ObjectId;
   rating: number;
+  tags: string[];
   comment?: string;
   status: 'visible' | 'hidden';
   hideReason?: string;
@@ -19,6 +20,7 @@ const reviewSchema = new Schema<IReview>(
     customer: { type: Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
     professional: { type: Schema.Types.ObjectId, ref: 'Professional', required: true, index: true },
     rating: { type: Number, required: true, min: 1, max: 5 },
+    tags: [String],
     comment: String,
     status: { type: String, enum: ['visible', 'hidden'], default: 'visible', index: true },
     hideReason: String,
