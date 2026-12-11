@@ -1,28 +1,40 @@
-import { Category, ICategory } from './category.model.js';
-import { Service, IService } from './service.model.js';
+import { Price } from './price.model.js';
+import { getSetting } from '../system/setting.model.js';
 
-export async function getActiveCategories(): Promise<ICategory[]> {
-  return Category.find({ active: true }).sort({ order: 1, name: 1 });
+interface PricingDefaults {
+  defaultTaxPercent: number;
+  defaultVisitCharge: number;
 }
 
-export async function getServicesByCategory(categorySlug: string): Promise<{
-  category: ICategory;
-  services: IService[];
-}> {
-  const category = await Category.findOne({ slug: categorySlug, active: true });
-  if (!category) throw new Error('Category not found');
-  const services = await Service.find({ categoryId: category._id, active: true });
-  return { category, services };
-}
+// DB design: use most specific active row: city+zone → city → global ("")
+export async function lookupPrice(serviceId: string, city: string, zone: string) {
+  const defaults = await getSetting<PricingDefaults>('pricing', {
+    defaultTaxPercent: 18,
+    defaultVisitCharge: 199,
+  });
 
-export async function getAllCatalogueWithServices(): Promise<
-  Array<{ category: ICategory; services: IService[] }>
-> {
-  const categories = await getActiveCategories();
-  return Promise.all(
-    categories.map(async (cat) => ({
-      category: cat,
-      services: await Service.find({ categoryId: cat._id, active: true }),
-    })),
-  );
+  const candidates = await Price.find({
+    service: serviceId,
+    isActive: true,
+    $or: [
+      { city, zone },
+      { city, zone: '' },
+      { city: '', zone: '' },
+    ],
+  }).lean();
+
+  // Priority: city+zone > city only > global
+  const exact = candidates.find((p) => p.city === city && p.zone === zone);
+  const cityOnly = candidates.find((p) => p.city === city && p.zone === '');
+  const global = candidates.find((p) => p.city === '' && p.zone === '');
+
+  const price = exact ?? cityOnly ?? global;
+
+  const basePrice = price?.basePrice ?? 0;
+  const visitCharge = price?.visitCharge ?? defaults.defaultVisitCharge;
+  const taxPercent = price?.taxPercent ?? defaults.defaultTaxPercent;
+  const taxAmount = Math.round(((basePrice + visitCharge) * taxPercent) / 100);
+  const total = basePrice + visitCharge + taxAmount;
+
+  return { basePrice, visitCharge, taxPercent, taxAmount, total };
 }

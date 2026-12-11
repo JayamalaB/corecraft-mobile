@@ -1,77 +1,38 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
-import { validateBody } from '../shared/middleware/validate.js';
-import { authenticate } from '../shared/middleware/authenticate.js';
+import { sendOtp, verifyOtp } from '../modules/auth/auth.service.js';
 import { asyncHandler } from '../shared/utils/asyncHandler.js';
-import {
-  sendOtp,
-  verifyOtp,
-  refreshTokens,
-  logout,
-} from '../modules/auth/auth.service.js';
-import {
-  sendOtpSchema,
-  verifyOtpSchema,
-  refreshTokenSchema,
-} from '../modules/auth/auth.schema.js';
+import { validate } from '../shared/middleware/validate.js';
 
 const router = Router();
 
-const otpRateLimit = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many OTP requests' } },
+const otpLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 10 });
+
+const sendSchema = z.object({
+  body: z.object({ phone: z.string().min(10).max(15) }),
+});
+const verifySchema = z.object({
+  body: z.object({ phone: z.string().min(10).max(15), otp: z.string().length(6) }),
 });
 
-// POST /api/v1/auth/otp/send
 router.post(
   '/otp/send',
-  otpRateLimit,
-  validateBody(sendOtpSchema),
+  otpLimiter,
+  validate(sendSchema),
   asyncHandler(async (req, res) => {
-    await sendOtp(req.body.phone, req.body.role);
+    await sendOtp(req.body.phone as string);
     res.json({ message: 'OTP sent' });
   }),
 );
 
-// POST /api/v1/auth/otp/verify
 router.post(
   '/otp/verify',
-  otpRateLimit,
-  validateBody(verifyOtpSchema),
+  validate(verifySchema),
   asyncHandler(async (req, res) => {
-    const result = await verifyOtp(req.body.phone, req.body.otp, req.body.role);
-    res.json({
-      data: {
-        accessToken: result.accessToken,
-        refreshToken: result.refreshToken,
-        isNewUser: result.isNewUser,
-        user: { id: result.user._id, phone: result.user.phone, role: result.user.role },
-      },
-    });
-  }),
-);
-
-// POST /api/v1/auth/refresh
-router.post(
-  '/refresh',
-  validateBody(refreshTokenSchema),
-  asyncHandler(async (req, res) => {
-    const tokens = await refreshTokens(req.body.refreshToken);
-    res.json({ data: tokens });
-  }),
-);
-
-// POST /api/v1/auth/logout
-router.post(
-  '/logout',
-  authenticate,
-  validateBody(refreshTokenSchema),
-  asyncHandler(async (req, res) => {
-    await logout(req.user!.sub, req.body.refreshToken);
-    res.json({ message: 'Logged out' });
+    const { phone, otp } = req.body as { phone: string; otp: string };
+    const result = await verifyOtp(phone, otp);
+    res.json(result);
   }),
 );
 

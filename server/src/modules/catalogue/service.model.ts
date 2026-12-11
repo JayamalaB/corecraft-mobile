@@ -1,47 +1,29 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
-export type BookingMode = 'ADMIN_QUOTE' | 'INSTANT';
-export type FieldType = 'text' | 'number' | 'select' | 'boolean' | 'media';
-
-export interface RequirementField {
-  key: string;
-  label: string;
-  type: FieldType;
-  options?: string[];
-  required: boolean;
-}
-
 export interface IService extends Document {
   _id: Types.ObjectId;
-  categoryId: Types.ObjectId;
+  category: Types.ObjectId;
+  subCategory?: Types.ObjectId;
   name: string;
-  description: string;
-  bookingMode: BookingMode;
-  requirementTemplate: RequirementField[];
-  active: boolean;
+  description?: string;
+  icon?: string;
+  image?: string;
+  bookingType: 'direct' | 'enquiry';
+  isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const requirementFieldSchema = new Schema<RequirementField>(
-  {
-    key: { type: String, required: true },
-    label: { type: String, required: true },
-    type: { type: String, enum: ['text', 'number', 'select', 'boolean', 'media'], required: true },
-    options: [String],
-    required: { type: Boolean, default: true },
-  },
-  { _id: false },
-);
-
 const serviceSchema = new Schema<IService>(
   {
-    categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
+    category: { type: Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
+    subCategory: { type: Schema.Types.ObjectId, ref: 'SubCategory' },
     name: { type: String, required: true },
-    description: { type: String, required: true },
-    bookingMode: { type: String, enum: ['ADMIN_QUOTE', 'INSTANT'], default: 'ADMIN_QUOTE' },
-    requirementTemplate: [requirementFieldSchema],
-    active: { type: Boolean, default: true, index: true },
+    description: String,
+    icon: String,
+    image: String,
+    bookingType: { type: String, enum: ['direct', 'enquiry'], default: 'direct', index: true },
+    isActive: { type: Boolean, default: true, index: true },
   },
   { timestamps: true },
 );

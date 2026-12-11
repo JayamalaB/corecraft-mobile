@@ -3,21 +3,23 @@ import { Schema, model, Document, Types } from 'mongoose';
 export interface ICategory extends Document {
   _id: Types.ObjectId;
   name: string;
-  slug: string;
-  icon: string;
-  active: boolean;
+  icon?: string;
+  image?: string;
+  description?: string;
   order: number;
+  isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const categorySchema = new Schema<ICategory>(
   {
-    name: { type: String, required: true },
-    slug: { type: String, required: true, unique: true, index: true },
-    icon: { type: String, required: true },
-    active: { type: Boolean, default: true, index: true },
+    name: { type: String, required: true, unique: true },
+    icon: String,
+    image: String,
+    description: String,
     order: { type: Number, default: 0, index: true },
+    isActive: { type: Boolean, default: true, index: true },
   },
   { timestamps: true },
 );
