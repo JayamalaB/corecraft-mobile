@@ -41,20 +41,25 @@ class ApiClient {
         return const NetworkFailure(message: 'No internet connection or server unreachable.');
       case DioExceptionType.badResponse:
         final statusCode = e.response?.statusCode;
-        if (statusCode == 401) {
-          return const UnauthorizedFailure();
+        // The server sends errors as {"error": {"code": ..., "message": ..., "details": ...}}.
+        final data = e.response?.data;
+        final error = (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>)
+            ? data['error'] as Map<String, dynamic>
+            : null;
+        final code = error?['code']?.toString();
+        final msg = error?['message']?.toString();
+
+        // INVALID_OTP is also a 401, but it is a wrong code, not an expired session.
+        if (statusCode == 401 && code != 'INVALID_OTP') {
+          return UnauthorizedFailure(message: msg ?? 'Unauthorized');
         }
-        if (statusCode == 422) {
-          final errors = e.response?.data is Map<String, dynamic>
-              ? e.response!.data as Map<String, dynamic>
-              : null;
+        if (code == 'VALIDATION_ERROR' || statusCode == 422) {
+          final details = error?['details'];
           return ValidationFailure(
-            message: 'Validation failed',
-            errors: errors,
+            message: msg ?? 'Validation failed',
+            errors: details is Map<String, dynamic> ? details : null,
           );
         }
-        final data = e.response?.data;
-        final msg = (data is Map<String, dynamic>) ? data['message']?.toString() : null;
         return ServerFailure(
           message: msg ?? 'Server error',
           statusCode: statusCode,

@@ -12,21 +12,33 @@ class AppConfig {
   final String apiBaseUrl;
   final bool enableLogging;
 
+  /// Optional override given at run time, so any build can point at any server:
+  /// `flutter run --dart-define=API_BASE_URL=https://chat.neuralarc.com/api/v1`
+  static const String _apiBaseUrlOverride = String.fromEnvironment('API_BASE_URL');
+
+  /// The CoreCraft API on the NeuralArc VPS (Apache forwards chat.neuralarc.com to it).
+  static const String cloudApiBaseUrl = 'https://chat.neuralarc.com/api/v1';
+
   static const AppConfig dev = AppConfig(
     flavor: 'dev',
-    apiBaseUrl: 'http://10.0.2.2:3000/api/v1',
+    // 10.0.2.2 is how the Android emulator reaches this computer;
+    // in Chrome (web) the app runs on this computer, so it uses localhost.
+    apiBaseUrl: _apiBaseUrlOverride != ''
+        ? _apiBaseUrlOverride
+        : (kIsWeb ? 'http://localhost:3000/api/v1' : 'http://10.0.2.2:3000/api/v1'),
     enableLogging: true,
   );
 
   static const AppConfig staging = AppConfig(
     flavor: 'staging',
-    apiBaseUrl: 'https://staging-api.corecraft.in/api/v1',
+    apiBaseUrl: _apiBaseUrlOverride != '' ? _apiBaseUrlOverride : cloudApiBaseUrl,
     enableLogging: true,
   );
 
   static const AppConfig prod = AppConfig(
     flavor: 'prod',
-    apiBaseUrl: 'https://api.corecraft.in/api/v1',
+    // TODO(release): the final production address is still to be decided.
+    apiBaseUrl: _apiBaseUrlOverride != '' ? _apiBaseUrlOverride : cloudApiBaseUrl,
     enableLogging: false,
   );
 

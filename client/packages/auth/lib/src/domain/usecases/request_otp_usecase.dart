@@ -10,6 +10,6 @@ class RequestOtpUseCase {
 
   final AuthRepository _repository;
 
-  Future<Either<Failure, void>> call(String phoneNumber) =>
+  Future<Either<Failure, String?>> call(String phoneNumber) =>
       _repository.requestOtp(phoneNumber);
 }

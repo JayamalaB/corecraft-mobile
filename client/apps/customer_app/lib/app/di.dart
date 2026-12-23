@@ -23,6 +23,7 @@ Future<void> configureDependencies(AppConfig config) async {
       () => AuthRepositoryImpl(
         getIt<Dio>(),
         getIt<SecureStorageService>(),
+        role: 'customer',
       ),
     )
     ..registerFactory<AuthBloc>(() => AuthBloc(getIt<AuthRepository>()));

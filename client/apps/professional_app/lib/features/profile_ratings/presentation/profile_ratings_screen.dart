@@ -1,14 +1,341 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:auth/auth.dart';
+import 'package:design_system/design_system.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
+import '../../../app/di.dart';
+import '../../../shared/widgets/partner_ui.dart';
+import '../../my_profile/my_profile_store.dart';
+import '../data/profile_demo_data.dart';
+
+/// Profile tab (mock page 11): rating summary, recent reviews, settings links and log out.
 class ProfileRatingsScreen extends StatelessWidget {
   const ProfileRatingsScreen({super.key});
 
+  /// Name, verification and rating from the real database (GET /professional/me).
+  /// Star breakdown and reviews are still demo data.
+  /// TODO(phase-3): reviews from GET /professional/profile/ratings.
+  static PartnerProfile _merge(MyProfile? me) {
+    const demo = demoProfile;
+    if (me == null) return demo;
+    return PartnerProfile(
+      name: me.name,
+      isVerified: me.status == null ? demo.isVerified : (me.status == 'active' || me.status == 'verified'),
+      rating: me.rating ?? demo.rating,
+      reviewCount: me.ratingCount ?? demo.reviewCount,
+      starCounts: demo.starCounts,
+      recentReviews: demo.recentReviews,
+      hasUnreadNotifications: demo.hasUnreadNotifications,
+    );
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need an OTP to log in again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    context.read<AuthBloc>().add(const AuthLogout());
+    getIt<MyProfileStore>().clear();
+    context.go('/login');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final store = getIt<MyProfileStore>();
+    // Load once, after this frame (never notify listeners in the middle of a build).
+    if (store.state == MyProfileState.idle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.load());
+    }
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildFor(context, _merge(store.profile)),
+    );
+  }
+
+  Widget _buildFor(BuildContext context, PartnerProfile profile) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile & Ratings')),
-      body: const Center(child: Text('Profile & Ratings', style: TextStyle(fontSize: 24))),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          _ProfileHeader(profile: profile),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _RatingSummary(profile: profile),
+                const SizedBox(height: AppSpacing.lg),
+                const SectionTitle('Recent reviews'),
+                const SizedBox(height: AppSpacing.sm),
+                for (final review in profile.recentReviews) ...[
+                  _ReviewCard(review: review),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                ],
+                const SizedBox(height: AppSpacing.xs),
+                PartnerCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _MenuRow(label: 'Skills and service area', onTap: () => context.push('/skills-area?from=profile')),
+                      const Divider(height: 1),
+                      _MenuRow(label: 'Availability', onTap: () => context.push('/availability?from=profile')),
+                      const Divider(height: 1),
+                      _MenuRow(label: 'Documents and bank account', onTap: () => context.push('/kyc?from=profile')),
+                      const Divider(height: 1),
+                      _MenuRow(
+                        label: 'Log out',
+                        icon: Icons.logout,
+                        color: AppColors.error,
+                        onTap: () => _confirmLogout(context),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({required this.profile});
+
+  final PartnerProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.secondary,
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 24),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 36,
+            backgroundColor: AppColors.primary,
+            child: Text(
+              profile.initials,
+              style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+                const SizedBox(height: 6),
+                if (profile.isVerified)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.check, size: 16, color: AppColors.success),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Verified partner',
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Material(
+            color: Colors.white.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              // TODO(phase-4): open the notifications list.
+              onTap: () {},
+              child: SizedBox.square(
+                dimension: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(Icons.notifications_none, color: Colors.white),
+                    if (profile.hasUnreadNotifications)
+                      Positioned(
+                        top: 12,
+                        right: 13,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RatingSummary extends StatelessWidget {
+  const _RatingSummary({required this.profile});
+
+  final PartnerProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxCount = profile.starCounts.fold<int>(0, (a, b) => a > b ? a : b);
+    return PartnerCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Row(
+        children: [
+          Column(
+            children: [
+              Text(
+                profile.rating.toStringAsFixed(1),
+                style: GoogleFonts.poppins(fontSize: 40, fontWeight: FontWeight.w700, color: AppColors.primary),
+              ),
+              _Stars(count: profile.rating.round(), size: 16),
+              const SizedBox(height: 4),
+              Text(
+                '${profile.reviewCount} reviews',
+                style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: Column(
+              children: [
+                for (var i = 0; i < 5; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          child: Text(
+                            '${5 - i}',
+                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: maxCount == 0 ? 0 : profile.starCounts[i] / maxCount,
+                              minHeight: 8,
+                              color: AppColors.accent,
+                              backgroundColor: AppColors.border.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stars extends StatelessWidget {
+  const _Stars({required this.count, this.size = 14});
+
+  final int count;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 5; i++)
+          Icon(i < count ? Icons.star : Icons.star_border, size: size, color: AppColors.accent),
+      ],
+    );
+  }
+}
+
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard({required this.review});
+
+  final Review review;
+
+  @override
+  Widget build(BuildContext context) {
+    return PartnerCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${review.customer} · ${review.service}',
+                  style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                ),
+              ),
+              _Stars(count: review.stars),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            review.comment,
+            style: GoogleFonts.inter(fontSize: 14, height: 1.45, color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.label, required this.onTap, this.icon, this.color});
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      leading: icon != null ? Icon(icon, color: color) : null,
+      title: Text(
+        label,
+        style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500, color: color ?? AppColors.textPrimary),
+      ),
+      trailing: icon == null ? const Icon(Icons.chevron_right, color: AppColors.textSecondary) : null,
+    );
+  }
+}

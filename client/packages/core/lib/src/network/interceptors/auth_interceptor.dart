@@ -27,7 +27,10 @@ class AuthInterceptor extends Interceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    if (err.response?.statusCode == 401 && !_isRefreshing) {
+    // Login calls (/auth/...) answer 401 for a wrong OTP or a dead refresh token:
+    // refreshing would not help there, so only other requests trigger a refresh.
+    final isAuthCall = err.requestOptions.path.startsWith('/auth/');
+    if (err.response?.statusCode == 401 && !_isRefreshing && !isAuthCall) {
       _isRefreshing = true;
       try {
         final refreshToken = await _storage.getRefreshToken();
@@ -36,9 +39,14 @@ class AuthInterceptor extends Interceptor {
             '/auth/refresh',
             data: {'refreshToken': refreshToken},
           );
-          final newToken = response.data?['accessToken'] as String?;
-          if (newToken != null) {
+          // The server answers {"data": {"accessToken": ..., "refreshToken": ...}}.
+          final tokens = response.data?['data'] as Map<String, dynamic>?;
+          final newToken = tokens?['accessToken'] as String?;
+          final newRefreshToken = tokens?['refreshToken'] as String?;
+          if (newToken != null && newRefreshToken != null) {
             await _storage.saveAccessToken(newToken);
+            // The old refresh token is now revoked, so the new one must be kept.
+            await _storage.saveRefreshToken(newRefreshToken);
             err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
             final retryResponse = await _dio.fetch<dynamic>(err.requestOptions);
             handler.resolve(retryResponse);

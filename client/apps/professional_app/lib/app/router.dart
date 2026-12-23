@@ -1,5 +1,7 @@
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../features/availability/presentation/availability_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
@@ -7,6 +9,7 @@ import '../features/earnings/presentation/earnings_screen.dart';
 import '../features/job_execution/presentation/job_execution_screen.dart';
 import '../features/job_request/presentation/job_request_screen.dart';
 import '../features/kyc/presentation/kyc_screen.dart';
+import '../features/login/presentation/login_screen.dart';
 import '../features/my_jobs/presentation/my_jobs_screen.dart';
 import '../features/profile_ratings/presentation/profile_ratings_screen.dart';
 import '../features/registration/presentation/registration_screen.dart';
@@ -19,6 +22,11 @@ final GoRouter professionalRouter = GoRouter(
     GoRoute(
       path: '/splash',
       builder: (_, __) => const SplashScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      // LoginScreen decides where to go after login (Dashboard, or Registration when joining).
+      builder: (_, __) => const LoginScreen(),
     ),
     GoRoute(
       path: '/registration',
@@ -37,12 +45,12 @@ final GoRouter professionalRouter = GoRouter(
       builder: (_, __) => const AvailabilityScreen(),
     ),
     GoRoute(
-      path: '/job-request',
-      builder: (_, __) => const JobRequestScreen(),
+      path: '/job-request/:id',
+      builder: (_, state) => JobRequestScreen(jobId: state.pathParameters['id']!),
     ),
     GoRoute(
-      path: '/job-execution',
-      builder: (_, __) => const JobExecutionScreen(),
+      path: '/job-execution/:id',
+      builder: (_, state) => JobExecutionScreen(jobId: state.pathParameters['id']!),
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => _ProfessionalShell(shell: shell),
@@ -91,17 +99,42 @@ class _ProfessionalShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bottom tabs styled like the mock: white bar, top border, blue active icon and label.
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: shell.goBranch,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.work_outline), selectedIcon: Icon(Icons.work), label: 'Jobs'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Earnings'),
-          NavigationDestination(icon: Icon(Icons.person_outlined), selectedIcon: Icon(Icons.person), label: 'Profile'),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: AppColors.surface,
+            indicatorColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            height: 72,
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                size: 26,
+                color: states.contains(WidgetState.selected) ? AppColors.secondary : AppColors.textSecondary,
+              ),
+            ),
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+                color: states.contains(WidgetState.selected) ? AppColors.secondary : AppColors.textSecondary,
+              ),
+            ),
+          ),
+          child: NavigationBar(
+            selectedIndex: shell.currentIndex,
+            onDestinationSelected: shell.goBranch,
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+              NavigationDestination(icon: Icon(Icons.work_outline), selectedIcon: Icon(Icons.work), label: 'Jobs'),
+              NavigationDestination(icon: Icon(Icons.currency_rupee), label: 'Earnings'),
+              NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+            ],
+          ),
+        ),
       ),
     );
   }

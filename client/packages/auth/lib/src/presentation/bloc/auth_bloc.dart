@@ -38,7 +38,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final result = await _repository.requestOtp(event.phoneNumber);
     result.fold(
       (failure) => emit(AuthError(message: failure.message)),
-      (_) => emit(AuthOtpSent(phoneNumber: event.phoneNumber)),
+      (devOtp) => emit(AuthOtpSent(phoneNumber: event.phoneNumber, devOtp: devOtp)),
     );
   }
 
