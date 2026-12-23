@@ -34,7 +34,7 @@ Future<void> configureDependencies(AppConfig config) async {
     // One draft shared by the 4 registration steps (and the Profile edit screens).
     ..registerLazySingleton<RegistrationDraft>(RegistrationDraft.new)
     // The partner's jobs, shared by Home, Jobs, the job screens and Earnings.
-    ..registerLazySingleton<JobsStore>(JobsStore.new)
+    ..registerLazySingleton<JobsStore>(() => JobsStore(dio: getIt<Dio>()))
     // The logged-in professional from GET /professional/me (real database record).
     ..registerLazySingleton<MyProfileStore>(() => MyProfileStore(getIt<Dio>()));
 }

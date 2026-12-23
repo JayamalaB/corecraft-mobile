@@ -15,8 +15,9 @@ abstract final class JobFormat {
   static String time(DateTime d) => '${clock(d)} ${period(d)}';
 
   /// "2:00 to 5:00 PM", or "11:00 AM to 1:00 PM" when the period changes.
-  static String timeRange(DateTime from, DateTime to) =>
-      period(from) == period(to) ? '${clock(from)} to ${time(to)}' : '${time(from)} to ${time(to)}';
+  static String timeRange(DateTime from, DateTime? to) => to == null
+      ? time(from)
+      : period(from) == period(to) ? '${clock(from)} to ${time(to)}' : '${time(from)} to ${time(to)}';
 
   /// "Today", "Tomorrow" or "Fri, 11 Dec".
   static String relativeDay(DateTime d) {

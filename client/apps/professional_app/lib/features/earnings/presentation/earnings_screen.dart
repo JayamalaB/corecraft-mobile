@@ -60,7 +60,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
   List<_Bar> _bars(List<Job> jobs, DateTime start, DateTime end) {
     int sum(DateTime from, DateTime to) => jobs
         .where((j) => !j.completedAt!.isBefore(from) && j.completedAt!.isBefore(to))
-        .fold(0, (total, j) => total + j.amount);
+        .fold(0, (total, j) => total + j.earning);
 
     if (_range == _Range.week) {
       return [
@@ -92,6 +92,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
   @override
   Widget build(BuildContext context) {
     final store = getIt<JobsStore>();
+    if (store.state == JobsLoadState.idle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.load());
+    }
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
@@ -99,8 +102,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
         final jobs = store.completed
             .where((j) => !j.completedAt!.isBefore(start) && j.completedAt!.isBefore(end))
             .toList();
-        final total = jobs.fold(0, (sum, j) => sum + j.amount);
-        final received = jobs.where((j) => j.payoutStatus == PayoutStatus.paid).fold(0, (sum, j) => sum + j.amount);
+        final total = jobs.fold(0, (sum, j) => sum + j.earning);
+        final received = jobs.where((j) => j.payoutStatus == PayoutStatus.paid).fold(0, (sum, j) => sum + j.earning);
+        // Real data: all-time money from the server (payouts are not tied to single jobs).
+        final summary = store.summary;
 
         return Scaffold(
           body: ListView(
@@ -125,13 +130,26 @@ class _EarningsScreenState extends State<EarningsScreen> {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: _AmountCard(label: 'Received', amount: received, color: const Color(0xFF15803D))),
+                        Expanded(
+                          child: summary != null
+                              ? _AmountCard(label: 'Paid out to you', amount: summary.paidOut, color: const Color(0xFF15803D))
+                              : _AmountCard(label: 'Received', amount: received, color: const Color(0xFF15803D)),
+                        ),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
-                          child: _AmountCard(label: 'Pending', amount: total - received, color: const Color(0xFFB45309)),
+                          child: summary != null
+                              ? _AmountCard(label: 'Still to be paid', amount: summary.owed, color: const Color(0xFFB45309))
+                              : _AmountCard(label: 'Pending', amount: total - received, color: const Color(0xFFB45309)),
                         ),
                       ],
                     ),
+                    if (summary != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        'All time · after CoreCraft commission and refunds',
+                        style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textSecondary),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     const SectionTitle('Earnings history'),
                     const SizedBox(height: AppSpacing.sm + 4),
@@ -392,12 +410,13 @@ class _HistoryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  formatRupees(job.amount),
+                  // Unpaid real bookings earn nothing yet: show the booking total instead.
+                  formatRupees(paid || job.paidAmount == null ? job.earning : job.amount),
                   style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 4),
                 PillTag(
-                  label: paid ? 'Paid' : 'Pending',
+                  label: paid ? 'Paid' : (job.paidAmount == null ? 'Pending' : 'Unpaid'),
                   fontSize: 12,
                   background: paid ? AppColors.successTint : AppColors.warningTint,
                   foreground: paid ? const Color(0xFF15803D) : const Color(0xFF8A4B00),

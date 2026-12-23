@@ -16,6 +16,10 @@ class MyJobsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = getIt<JobsStore>();
+    // Load once, after this frame (never notify listeners in the middle of a build).
+    if (store.state == JobsLoadState.idle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.load());
+    }
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {

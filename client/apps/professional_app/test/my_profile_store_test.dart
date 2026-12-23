@@ -30,6 +30,42 @@ void main() {
       expect(me.ratingCount, 12);
     });
 
+    test('reads working days, hours, skills and documents', () {
+      final me = MyProfile.fromJson({
+        'name': 'Murugan S',
+        'workingDays': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+        'workingFrom': '09:00',
+        'workingTo': '18:00',
+        'skills': ['AC repair', {'name': 'Plumbing'}, '6b238271b7ce49322f0e1a66'],
+        'documents': [<String, dynamic>{}, <String, dynamic>{}],
+        'address': '',
+      });
+      expect(me.workingSummary, 'Mon, Tue, Wed, Thu, Fri, Sat · 09:00 – 18:00');
+      expect(me.skills, ['AC repair', 'Plumbing']);
+      expect(me.skillIdCount, 1);
+      expect(me.documentCount, 2);
+      expect(me.address, isNull); // empty text counts as "not set"
+    });
+
+    test('real admin shape: rating { avg, count } and skill ids named by the server', () {
+      final me = MyProfile.fromJson({
+        'name': 'Murugan S',
+        'rating': {'avg': 4.6, 'count': 12},
+        'skills': ['6b238271b7ce49322f0e1a66', '6b238271b7ce49322f0e1a67'],
+        'skillNames': ['CCTV installation', 'Security'],
+      });
+      expect(me.rating, 4.6);
+      expect(me.ratingCount, 12);
+      expect(me.skills, ['CCTV installation', 'Security']);
+      expect(me.skillIdCount, 0);
+    });
+
+    test('working days stored as numbers or full names', () {
+      expect(MyProfile.fromJson({'workingDays': [1, 2, 0]}).workingDays, ['Mon', 'Tue', 'Sun']);
+      expect(MyProfile.fromJson({'workingDays': ['monday', 'FRIDAY']}).workingDays, ['Mon', 'Fri']);
+      expect(MyProfile.fromJson({}).workingSummary, isNull);
+    });
+
     test('also accepts rating as a plain number, and missing fields', () {
       final me = MyProfile.fromJson({'name': '  ', 'rating': 4});
       expect(me.name, 'Partner');

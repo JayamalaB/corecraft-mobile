@@ -44,7 +44,7 @@ class Job {
     required this.title,
     this.detail,
     required this.start,
-    required this.end,
+    this.end,
     required this.area,
     required this.city,
     required this.distanceKm,
@@ -55,6 +55,9 @@ class Job {
     required this.amount,
     required this.paymentMode,
     required this.status,
+    this.commission = 0,
+    this.paidAmount,
+    this.refunded = 0,
     this.requirements = const {},
     this.sitePhotoLabels = const [],
     List<ChecklistItem>? checklist,
@@ -74,7 +77,8 @@ class Job {
   /// Short extra line after the case number, e.g. "4 cameras".
   final String? detail;
   final DateTime start;
-  final DateTime end;
+  /// Null when only the start time is known (bookings from the admin panel).
+  final DateTime? end;
   final String area;
   final String city;
   final int distanceKm;
@@ -84,7 +88,21 @@ class Job {
   final String customerType;
   final String address;
   final String customerPhone;
+  /// What the customer pays for the job.
   final int amount;
+
+  /// CoreCraft's share of [amount].
+  final int commission;
+
+  /// Money received from the customer so far (real bookings); null for demo jobs.
+  final int? paidAmount;
+
+  /// Money given back to the customer.
+  final int refunded;
+
+  /// What the partner earns. Real bookings follow the admin team's rule:
+  /// paid − refunds − commission (0 until the customer pays). Demo jobs: amount − commission.
+  int get earning => paidAmount == null ? amount - commission : paidAmount! - refunded - commission;
   final PaymentMode paymentMode;
   JobStatus status;
 

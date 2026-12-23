@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../jobs/domain/jobs_store.dart';
 import '../../my_profile/my_profile_store.dart';
 import '../data/profile_demo_data.dart';
 
@@ -50,6 +51,7 @@ class ProfileRatingsScreen extends StatelessWidget {
     if (confirmed != true || !context.mounted) return;
     context.read<AuthBloc>().add(const AuthLogout());
     getIt<MyProfileStore>().clear();
+    getIt<JobsStore>().clear();
     context.go('/login');
   }
 
@@ -62,11 +64,11 @@ class ProfileRatingsScreen extends StatelessWidget {
     }
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => _buildFor(context, _merge(store.profile)),
+      builder: (context, _) => _buildFor(context, _merge(store.profile), store.profile),
     );
   }
 
-  Widget _buildFor(BuildContext context, PartnerProfile profile) {
+  Widget _buildFor(BuildContext context, PartnerProfile profile, MyProfile? me) {
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -77,6 +79,10 @@ class ProfileRatingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (me != null) ...[
+                  _MyDetailsCard(me: me),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
                 _RatingSummary(profile: profile),
                 const SizedBox(height: AppSpacing.lg),
                 const SectionTitle('Recent reviews'),
@@ -336,6 +342,85 @@ class _MenuRow extends StatelessWidget {
         style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500, color: color ?? AppColors.textPrimary),
       ),
       trailing: icon == null ? const Icon(Icons.chevron_right, color: AppColors.textSecondary) : null,
+    );
+  }
+}
+
+/// Real details from the admin panel's professionals record (read only for now).
+class _MyDetailsCard extends StatelessWidget {
+  const _MyDetailsCard({required this.me});
+
+  final MyProfile me;
+
+  @override
+  Widget build(BuildContext context) {
+    final experience = me.experienceYears;
+    final skillText = me.skills.isNotEmpty
+        ? null
+        : me.skillIdCount > 0
+            ? '${me.skillIdCount} skill${me.skillIdCount == 1 ? '' : 's'} set by CoreCraft'
+            : 'No skills added yet';
+    final rows = <(IconData, String, String)>[
+      (Icons.phone_outlined, 'Phone', me.phone),
+      if (me.email != null) (Icons.mail_outline, 'Email', me.email!),
+      if (me.city != null) (Icons.location_on_outlined, 'City', me.city!),
+      if (experience != null) (Icons.work_outline, 'Experience', '$experience year${experience == 1 ? '' : 's'}'),
+      if (me.workingSummary != null) (Icons.schedule, 'Working hours', me.workingSummary!),
+      (Icons.description_outlined, 'Documents', me.documentCount == 0 ? 'None uploaded' : '${me.documentCount} on file'),
+    ];
+    return PartnerCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionTitle('My details'),
+          const SizedBox(height: AppSpacing.sm),
+          for (final (icon, label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(icon, size: 20, color: AppColors.textSecondary),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 104,
+                    child: Text(label, style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary)),
+                  ),
+                  Expanded(
+                    child: Text(
+                      value,
+                      style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
+          Text('Skills', style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary)),
+          const SizedBox(height: 8),
+          if (skillText != null)
+            Text(skillText, style: GoogleFonts.inter(fontSize: 14, color: AppColors.textPrimary))
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final skill in me.skills)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: Text(
+                      skill,
+                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.primary),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

@@ -33,7 +33,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     // After the first frame, so listeners are never notified in the middle of a build.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _profileStore.load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _profileStore.load();
+      _store.load();
+    });
   }
 
   // TODO(phase-1): save with PUT /professional/availability.
@@ -59,7 +62,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final monday = today.subtract(Duration(days: today.weekday - 1));
     return _store.completed
         .where((job) => !job.completedAt!.isBefore(monday))
-        .fold(0, (sum, job) => sum + job.amount);
+        .fold(0, (sum, job) => sum + job.earning);
   }
 
   String get _greeting {

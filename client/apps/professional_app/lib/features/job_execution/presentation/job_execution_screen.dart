@@ -173,6 +173,16 @@ class _ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!store.canChangeStatus) {
+      // Real bookings: the CoreCraft team updates the status in the admin panel for now.
+      return BottomActionBar(
+        child: Text(
+          'Job status is updated by the CoreCraft team for now. Updating it from the app is coming soon.',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+        ),
+      );
+    }
     final (label, orange, hint) = switch (job.status) {
       JobStatus.accepted => ('Start trip', false, null),
       JobStatus.onTheWay => ("I've arrived · Start work", false, null),

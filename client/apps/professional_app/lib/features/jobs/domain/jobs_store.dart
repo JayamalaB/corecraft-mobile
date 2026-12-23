@@ -1,17 +1,98 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../data/job_from_api.dart';
 import '../data/jobs_demo_data.dart';
 import 'job.dart';
+
+enum JobsLoadState { idle, loading, loaded, error }
+
+/// All-time money for the partner (GET /professional/earnings), by the admin team's rule:
+/// still owed = paid by customers − refunds − commission − payouts already made.
+class EarningsSummary {
+  const EarningsSummary({required this.earned, required this.paidOut, required this.owed});
+
+  factory EarningsSummary.fromJson(Map<String, dynamic> json) => EarningsSummary(
+        earned: (json['earning'] as num? ?? 0).round(),
+        paidOut: (json['paidOut'] as num? ?? 0).round(),
+        owed: (json['owed'] as num? ?? 0).round(),
+      );
+
+  final int earned;
+  final int paidOut;
+  final int owed;
+}
 
 /// Holds the partner's jobs and every change to them (accept, reject, status steps).
 ///
 /// One instance for the whole app (see di.dart), so the Home, Jobs, Job and Earnings
-/// screens always agree. TODO(phase-3): load from GET /professional/jobs and send each
-/// change to the server (PATCH /professional/jobs/:id/status) instead of only memory.
+/// screens always agree.
+///
+/// With a [Dio] it is **live**: jobs are the partner's real bookings from
+/// GET /professional/jobs, and status changes are read only for now (the CoreCraft team
+/// updates them in the admin panel). Without one it uses demo jobs (tests, UI work).
+/// TODO(next): send status changes to the server once the accept/reject flow is agreed.
 class JobsStore extends ChangeNotifier {
-  JobsStore({List<Job>? jobs}) : _jobs = jobs ?? demoJobs();
+  JobsStore({List<Job>? jobs, Dio? dio})
+      : _dio = dio,
+        _jobs = jobs ?? (dio == null ? demoJobs() : <Job>[]);
 
+  final Dio? _dio;
   final List<Job> _jobs;
+
+  JobsLoadState state = JobsLoadState.idle;
+  String? errorMessage;
+
+  /// Real money totals; null for demo data or until loaded.
+  EarningsSummary? summary;
+
+  /// True when showing real bookings from the server.
+  bool get isLive => _dio != null;
+
+  /// Status changes are only possible on demo data until the server accepts them.
+  bool get canChangeStatus => !isLive;
+
+  /// Loads the partner's bookings (once, unless [force]).
+  Future<void> load({bool force = false}) async {
+    final dio = _dio;
+    if (dio == null || state == JobsLoadState.loading) return;
+    if (!force && state == JobsLoadState.loaded) return;
+    state = JobsLoadState.loading;
+    notifyListeners();
+    try {
+      final res = await dio.get<Map<String, dynamic>>('/professional/jobs');
+      final money = await dio.get<Map<String, dynamic>>('/professional/earnings');
+      final list = (res.data?['data'] as Map<String, dynamic>?)?['jobs'] as List? ?? const [];
+      final moneyJson = money.data?['data'] as Map<String, dynamic>?;
+      summary = moneyJson == null ? null : EarningsSummary.fromJson(moneyJson);
+      _jobs
+        ..clear()
+        ..addAll(list.whereType<Map<String, dynamic>>().map(jobFromApi).whereType<Job>());
+      state = JobsLoadState.loaded;
+      errorMessage = null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        // No partner profile for this number: simply no jobs.
+        _jobs.clear();
+        summary = null;
+        state = JobsLoadState.loaded;
+      } else {
+        state = JobsLoadState.error;
+        errorMessage = e.message ?? 'Could not load your jobs';
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Forget the jobs on logout so the next login loads fresh data.
+  void clear() {
+    if (!isLive) return;
+    _jobs.clear();
+    summary = null;
+    state = JobsLoadState.idle;
+    errorMessage = null;
+    notifyListeners();
+  }
 
   List<Job> get all => List.unmodifiable(_jobs);
 
@@ -77,6 +158,7 @@ class JobsStore extends ChangeNotifier {
       });
 
   void _change(String id, void Function(Job job) update) {
+    if (!canChangeStatus) return;
     final job = byId(id);
     if (job == null) return;
     update(job);
