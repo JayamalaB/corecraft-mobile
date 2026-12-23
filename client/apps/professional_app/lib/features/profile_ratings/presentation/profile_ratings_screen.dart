@@ -15,20 +15,21 @@ import '../data/profile_demo_data.dart';
 class ProfileRatingsScreen extends StatelessWidget {
   const ProfileRatingsScreen({super.key});
 
-  /// Name, verification and rating from the real database (GET /professional/me).
-  /// Star breakdown and reviews are still demo data.
-  /// TODO(phase-3): reviews from GET /professional/profile/ratings.
-  static PartnerProfile _merge(MyProfile? me) {
+  /// Name, verification and rating from the real database (GET /professional/me), and the
+  /// star breakdown and reviews from GET /professional/profile/ratings (visible ones only).
+  /// Demo data is shown only before the real profile has loaded.
+  static PartnerProfile _merge(MyProfile? me, ProfileRatings? ratings) {
     const demo = demoProfile;
     if (me == null) return demo;
     return PartnerProfile(
       name: me.name,
       isVerified: me.status == null ? demo.isVerified : (me.status == 'active' || me.status == 'verified'),
-      rating: me.rating ?? demo.rating,
-      reviewCount: me.ratingCount ?? demo.reviewCount,
-      starCounts: demo.starCounts,
-      recentReviews: demo.recentReviews,
-      hasUnreadNotifications: demo.hasUnreadNotifications,
+      // The admin panel's own rating is the official one; reviews give the breakdown.
+      rating: me.rating ?? ratings?.average ?? 0,
+      reviewCount: me.ratingCount ?? ratings?.count ?? 0,
+      starCounts: ratings?.starCounts ?? const [0, 0, 0, 0, 0],
+      recentReviews: ratings?.reviews ?? const [],
+      hasUnreadNotifications: false,
     );
   }
 
@@ -64,7 +65,7 @@ class ProfileRatingsScreen extends StatelessWidget {
     }
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => _buildFor(context, _merge(store.profile), store.profile),
+      builder: (context, _) => _buildFor(context, _merge(store.profile, store.ratings), store.profile),
     );
   }
 
@@ -87,6 +88,13 @@ class ProfileRatingsScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.lg),
                 const SectionTitle('Recent reviews'),
                 const SizedBox(height: AppSpacing.sm),
+                if (profile.recentReviews.isEmpty) ...[
+                  Text(
+                    'No reviews yet. They appear here after customers rate your work.',
+                    style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 for (final review in profile.recentReviews) ...[
                   _ReviewCard(review: review),
                   const SizedBox(height: AppSpacing.sm + 4),

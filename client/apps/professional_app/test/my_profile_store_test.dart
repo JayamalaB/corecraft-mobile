@@ -12,6 +12,7 @@ Dio _fakeDio(Map<String, dynamic> body) => Dio()
 
 void main() {
   availabilityTests();
+  ratingsAndAvailabilityTests();
   group('MyProfile.fromJson (admin panel record)', () {
     test('reads a record like Murugan S, with rating as { average, count }', () {
       final me = MyProfile.fromJson({
@@ -158,6 +159,58 @@ void availabilityTests() {
       final error = await store.setAvailable(false);
       expect(error, isNotNull);
       expect(store.profile!.isAvailable, isTrue);
+    });
+  });
+}
+
+void ratingsAndAvailabilityTests() {
+  group('Reviews and working hours (real data)', () {
+    test('reviews from /profile/ratings are loaded with the profile', () async {
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.resolve(
+              Response(
+                requestOptions: options,
+                data: options.path.endsWith('/ratings')
+                    ? {
+                        'data': {
+                          'average': 4.7,
+                          'count': 3,
+                          'starCounts': [2, 1, 0, 0, 0],
+                          'reviews': [
+                            {'rating': 5, 'comment': 'Neat work', 'customerName': 'Arun Textiles', 'service': 'CCTV installation'},
+                          ],
+                        },
+                      }
+                    : {
+                        'data': {
+                          'profile': {'name': 'Murugan S'},
+                        },
+                      },
+              ),
+            ),
+          ),
+        );
+      final store = MyProfileStore(dio);
+      await store.load();
+      expect(store.ratings!.starCounts, [2, 1, 0, 0, 0]);
+      expect(store.ratings!.reviews.single.customer, 'Arun Textiles');
+      expect(store.ratings!.reviews.single.stars, 5);
+    });
+
+    test('saveAvailability sends days and hours in the admin panel format', () async {
+      final sent = <Object?>[];
+      final store = MyProfileStore(_availabilityDio(sent: sent));
+      final error = await store.saveAvailability(
+        isAvailable: true,
+        workingDays: ['Mon', 'Wed'],
+        workingFrom: '08:30',
+        workingTo: '20:00',
+      );
+      expect(error, isNull);
+      expect(sent.single, {'isAvailable': true, 'workingDays': ['Mon', 'Wed'], 'workingFrom': '08:30', 'workingTo': '20:00'});
+      expect(store.state, MyProfileState.loaded); // reloaded after saving
     });
   });
 }

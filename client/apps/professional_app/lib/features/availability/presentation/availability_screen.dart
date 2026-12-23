@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../my_profile/my_profile_store.dart';
 import '../../registration/domain/registration_draft.dart';
 import '../../registration/presentation/widgets/onboarding_scaffold.dart';
 
@@ -14,9 +15,59 @@ const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 /// "Fri, 25 Dec"
 String _formatDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]}';
 
+/// "09:00" → 09:00; null when the text is not a 24-hour time.
+TimeOfDay? _parseTime(String? text) {
+  final parts = text?.split(':');
+  if (parts == null || parts.length != 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null || hour > 23 || minute > 59) return null;
+  return TimeOfDay(hour: hour, minute: minute);
+}
+
+/// 9:05 → "09:05" (the admin panel's format).
+String _formatTime(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
 /// Registration step 4 of 4 (mock page 5): online switch, working days and hours, leave dates.
-class AvailabilityScreen extends StatelessWidget {
+///
+/// Opened from Profile (`?from=profile`) it edits the partner's real record: it starts
+/// with the stored days and hours and "Save changes" saves them (PUT /professional/availability).
+class AvailabilityScreen extends StatefulWidget {
   const AvailabilityScreen({super.key});
+
+  @override
+  State<AvailabilityScreen> createState() => _AvailabilityScreenState();
+}
+
+class _AvailabilityScreenState extends State<AvailabilityScreen> {
+  final MyProfileStore _profileStore = getIt<MyProfileStore>();
+  bool _prefilled = false;
+
+  /// Copies the stored availability into the form once (no listeners are notified,
+  /// because this runs during build).
+  void _prefillFrom(MyProfile me, RegistrationDraft draft) {
+    _prefilled = true;
+    draft.isOnline = me.isAvailable ?? draft.isOnline;
+    if (me.workingDays.isNotEmpty) {
+      draft.workingDays
+        ..clear()
+        ..addAll([for (final d in me.workingDays) _weekdays.indexOf(d) + 1].where((n) => n > 0));
+    }
+    draft.workFrom = _parseTime(me.workingFrom) ?? draft.workFrom;
+    draft.workTo = _parseTime(me.workingTo) ?? draft.workTo;
+  }
+
+  Future<String?> _save(RegistrationDraft draft) {
+    if (_formatTime(draft.workFrom).compareTo(_formatTime(draft.workTo)) >= 0) {
+      return Future.value('Working hours: "From" must be before "To".');
+    }
+    return _profileStore.saveAvailability(
+      isAvailable: draft.isOnline,
+      workingDays: [for (var day = 1; day <= 7; day++) if (draft.workingDays.contains(day)) _weekdays[day - 1]],
+      workingFrom: _formatTime(draft.workFrom),
+      workingTo: _formatTime(draft.workTo),
+    );
+  }
 
   Future<void> _pickTime(BuildContext context, RegistrationDraft draft, {required bool from}) async {
     final picked = await showTimePicker(context: context, initialTime: from ? draft.workFrom : draft.workTo);
@@ -67,9 +118,15 @@ class AvailabilityScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final draft = getIt<RegistrationDraft>();
     final localizations = MaterialLocalizations.of(context);
+    final me = _profileStore.profile;
+    // Editing the real record (from Profile) — not first-time registration.
+    final liveEdit = isEditingFromProfile(context) && me != null;
+    if (liveEdit && !_prefilled) _prefillFrom(me, draft);
     return ListenableBuilder(
-      listenable: draft,
+      listenable: Listenable.merge([draft, _profileStore]),
       builder: (context, _) => OnboardingScaffold(
+        onSave: liveEdit ? () => _save(draft) : null,
+        saving: _profileStore.savingAvailability,
         step: 4,
         title: 'Availability',
         subtitle: 'Step 4 of 4',
@@ -149,6 +206,9 @@ class AvailabilityScreen extends StatelessWidget {
               ),
             ],
           ),
+          // TODO(leave): the database has no leave-days field yet (to agree with the admin team),
+          // so leave dates are only part of first-time registration for now.
+          if (!liveEdit) ...[
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
@@ -194,6 +254,7 @@ class AvailabilityScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
+          ],
         ],
       ),
     );

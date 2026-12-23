@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../profile_ratings/data/profile_demo_data.dart' show Review;
+
 /// The logged-in professional as stored in the database (created in the admin panel).
 ///
 /// Field names follow the admin panel's `professionals` records — we read the database
@@ -175,6 +177,37 @@ class MyProfile {
 
 enum MyProfileState { idle, loading, loaded, notRegistered, error }
 
+/// Reviews customers gave the partner (GET /professional/profile/ratings).
+/// Only reviews the CoreCraft team made visible are included.
+class ProfileRatings {
+  const ProfileRatings({required this.average, required this.count, required this.starCounts, required this.reviews});
+
+  factory ProfileRatings.fromJson(Map<String, dynamic> json) {
+    final counts = (json['starCounts'] as List? ?? const []).map((n) => (n as num).toInt()).toList();
+    return ProfileRatings(
+      average: (json['average'] as num? ?? 0).toDouble(),
+      count: (json['count'] as num? ?? 0).toInt(),
+      starCounts: counts.length == 5 ? counts : const [0, 0, 0, 0, 0],
+      reviews: [
+        for (final r in (json['reviews'] as List? ?? const []).whereType<Map<String, dynamic>>())
+          Review(
+            customer: r['customerName'] as String? ?? 'Customer',
+            service: r['service'] as String? ?? 'Service',
+            stars: (r['rating'] as num? ?? 0).round().clamp(0, 5),
+            comment: r['comment'] as String? ?? '',
+          ),
+      ],
+    );
+  }
+
+  final double average;
+  final int count;
+
+  /// Index 0 = 5 stars … index 4 = 1 star.
+  final List<int> starCounts;
+  final List<Review> reviews;
+}
+
 /// Loads GET /professional/me once after login and shares it with Home and Profile.
 class MyProfileStore extends ChangeNotifier {
   MyProfileStore(this._dio);
@@ -184,6 +217,9 @@ class MyProfileStore extends ChangeNotifier {
   MyProfileState state = MyProfileState.idle;
   MyProfile? profile;
   String? errorMessage;
+
+  /// Real reviews; null until loaded (or if they could not be loaded).
+  ProfileRatings? ratings;
 
   Future<void> load({bool force = false}) async {
     if (state == MyProfileState.loading) return;
@@ -197,11 +233,60 @@ class MyProfileStore extends ChangeNotifier {
       profile = json == null ? null : MyProfile.fromJson(json);
       state = profile == null ? MyProfileState.notRegistered : MyProfileState.loaded;
       errorMessage = null;
+      if (profile != null) await _loadRatings();
     } on DioException catch (e) {
       state = MyProfileState.error;
       errorMessage = e.message ?? 'Could not load your profile';
     }
     notifyListeners();
+  }
+
+  /// Reviews are extra: if they fail, the profile still shows (with no reviews).
+  Future<void> _loadRatings() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/professional/profile/ratings');
+      final json = res.data?['data'] as Map<String, dynamic>?;
+      ratings = json == null ? null : ProfileRatings.fromJson(json);
+    } on DioException {
+      ratings = null;
+    }
+  }
+
+  /// Saves working days and hours (and the Online switch) from the Availability screen.
+  /// [workingDays] like ["Mon", "Tue"], times like "09:00". Returns an error message, or null.
+  Future<String?> saveAvailability({
+    required bool isAvailable,
+    required List<String> workingDays,
+    required String workingFrom,
+    required String workingTo,
+  }) async {
+    if (savingAvailability) return null;
+    savingAvailability = true;
+    notifyListeners();
+    String? error;
+    try {
+      await _dio.put<Map<String, dynamic>>(
+        '/professional/availability',
+        data: {'isAvailable': isAvailable, 'workingDays': workingDays, 'workingFrom': workingFrom, 'workingTo': workingTo},
+      );
+    } on DioException catch (e) {
+      error = _messageOf(e, 'Could not save your availability. Check your internet and try again.');
+    }
+    savingAvailability = false;
+    if (error == null) {
+      await load(force: true); // show what is now stored
+    } else {
+      notifyListeners();
+    }
+    return error;
+  }
+
+  /// The server's error text ({ "error": { "message": ... } }), or [fallback].
+  static String _messageOf(DioException e, String fallback) {
+    final body = e.response?.data;
+    final errorJson = body is Map ? body['error'] : null;
+    final message = errorJson is Map ? errorJson['message'] : null;
+    return message is String ? message : fallback;
   }
 
   /// True while the Online/Offline switch is being saved.
@@ -220,10 +305,7 @@ class MyProfileStore extends ChangeNotifier {
       await _dio.put<Map<String, dynamic>>('/professional/availability', data: {'isAvailable': value});
     } on DioException catch (e) {
       profile = before;
-      final body = e.response?.data;
-      final errorJson = body is Map ? body['error'] : null;
-      final message = errorJson is Map ? errorJson['message'] : null;
-      error = message is String ? message : 'Could not change your status. Check your internet and try again.';
+      error = _messageOf(e, 'Could not change your status. Check your internet and try again.');
     }
     savingAvailability = false;
     notifyListeners();
@@ -234,6 +316,7 @@ class MyProfileStore extends ChangeNotifier {
   void clear() {
     state = MyProfileState.idle;
     profile = null;
+    ratings = null;
     errorMessage = null;
     notifyListeners();
   }

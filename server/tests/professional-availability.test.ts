@@ -47,4 +47,29 @@ describe('PUT /professional/availability', () => {
     await put({ isAvailable: true }).expect(200);
     expect((await db.collection('professionals').findOne({ _id: insertedId }))!.isAvailable).toBe(true);
   });
+
+  it('saves working days and hours in the admin panel format; rejects bad values', async () => {
+    const db = mongoose.connection;
+    const { insertedId } = await db.collection('professionals').insertOne({
+      name: 'Selvam K', phone: '9710000211', status: 'active', isAvailable: true,
+      workingDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], workingFrom: '09:00', workingTo: '18:00',
+    });
+    const session = await login(app, '+919710000211', 'professional');
+    const put = (body: object) =>
+      request(app).put('/api/v1/professional/availability').set('Authorization', `Bearer ${session.accessToken}`).send(body);
+
+    await put({}).expect(400); // nothing to change
+    await put({ workingDays: [] }).expect(400); // at least one day
+    await put({ workingDays: ['Monday'] }).expect(400); // admin format is "Mon"
+    await put({ workingFrom: '9am' }).expect(400);
+    await put({ workingFrom: '19:00' }).expect(400); // after the saved "To" (18:00)
+    await put({ workingFrom: '10:00', workingTo: '08:00' }).expect(400);
+
+    // Sent in any order: saved Monday-first, like the admin panel.
+    const res = await put({ workingDays: ['Sun', 'Mon', 'Wed'], workingFrom: '08:30', workingTo: '20:00' }).expect(200);
+    expect(res.body.data).toEqual({ workingDays: ['Mon', 'Wed', 'Sun'], workingFrom: '08:30', workingTo: '20:00' });
+
+    const after = await db.collection('professionals').findOne({ _id: insertedId });
+    expect(after).toMatchObject({ workingDays: ['Mon', 'Wed', 'Sun'], workingFrom: '08:30', workingTo: '20:00', isAvailable: true, status: 'active' });
+  });
 });

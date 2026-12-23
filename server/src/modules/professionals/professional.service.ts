@@ -276,16 +276,87 @@ export async function changeJobStatus(
   return { status: to, at };
 }
 
+/** Days in the admin panel's format, Monday first. */
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+export interface AvailabilityChange {
+  isAvailable?: boolean;
+  workingDays?: Weekday[];
+  workingFrom?: string; // "09:00"
+  workingTo?: string; // "18:00"
+}
+
 /**
- * The professional's own Online/Offline switch (guide: `isAvailable`). Writes only
- * `isAvailable` and `updatedAt` on their own record, in their own company.
+ * The professional's own availability: the Online/Offline switch (`isAvailable`) and
+ * working days and hours (guide: "for example Mon to Sat, 09:00 to 18:00"). Writes only
+ * the fields sent, plus `updatedAt`, on their own record in their own company.
  */
-export async function setAvailability(pro: Doc, isAvailable: boolean): Promise<{ isAvailable: boolean }> {
-  const at = new Date();
+export async function setAvailability(pro: Doc, change: AvailabilityChange): Promise<AvailabilityChange> {
+  const set: Record<string, unknown> = {};
+  if (change.isAvailable !== undefined) set.isAvailable = change.isAvailable;
+  if (change.workingDays !== undefined) {
+    // Same order and spelling as the admin panel: ["Mon", "Tue", ...].
+    set.workingDays = WEEKDAYS.filter((d) => change.workingDays!.includes(d));
+  }
+  if (change.workingFrom !== undefined) set.workingFrom = change.workingFrom;
+  if (change.workingTo !== undefined) set.workingTo = change.workingTo;
+
+  const from = (set.workingFrom ?? pro.workingFrom) as string | undefined;
+  const to = (set.workingTo ?? pro.workingTo) as string | undefined;
+  if (from && to && from >= to) throw AppError.badRequest('Working hours: "From" must be before "To"');
+
   const result = await Professional.db
     .collection('professionals')
-    .updateOne({ _id: pro._id, ...companyScope(pro) }, { $set: { isAvailable, updatedAt: at } });
+    .updateOne({ _id: pro._id, ...companyScope(pro) }, { $set: { ...set, updatedAt: new Date() } });
   if (result.matchedCount === 0) throw AppError.notFound('Partner profile');
-  logger.info({ professional: String(pro._id), isAvailable }, 'Professional changed availability');
-  return { isAvailable };
+  logger.info({ professional: String(pro._id), fields: Object.keys(set) }, 'Professional changed availability');
+  return set as AvailabilityChange;
+}
+
+/**
+ * Reviews of the professional (guide: show only reviews with status "visible"), newest
+ * first, with the customer's name and the service, plus the star breakdown. Read only.
+ */
+export async function reviewsForProfessional(pro: Doc): Promise<Record<string, unknown>> {
+  const db = Professional.db;
+  const scope = companyScope(pro);
+  const match = { professional: pro._id, status: 'visible', ...scope };
+  const [recent, counts] = await Promise.all([
+    db.collection('reviews').find(match).sort({ createdAt: -1 }).limit(20).toArray() as Promise<Doc[]>,
+    db.collection('reviews').aggregate<{ _id: number; n: number }>([{ $match: match }, { $group: { _id: '$rating', n: { $sum: 1 } } }]).toArray(),
+  ]);
+
+  const ids = (field: string) =>
+    [...new Set(recent.map((r) => r[field]).filter((v): v is Types.ObjectId => v instanceof Types.ObjectId).map(String))].map(
+      (id) => new Types.ObjectId(id),
+    );
+  const [customers, bookings] = await Promise.all([
+    db.collection('customers').find({ _id: { $in: ids('customer') }, ...scope }, { projection: { name: 1 } }).toArray(),
+    db.collection('bookings').find({ _id: { $in: ids('booking') }, ...scope }, { projection: { service: 1 } }).toArray(),
+  ]);
+  const services = await db
+    .collection('services')
+    .find({ _id: { $in: bookings.map((b) => b.service).filter((v) => v instanceof Types.ObjectId) }, ...scope }, { projection: { name: 1 } })
+    .toArray();
+  const nameOf = new Map([...customers, ...services].map((d) => [String(d._id), str(d.name)]));
+  const serviceOfBooking = new Map(bookings.map((b) => [String(b._id), String(b.service)]));
+
+  // starCounts[0] = 5 stars … starCounts[4] = 1 star (the order the app shows them).
+  const starCounts = [5, 4, 3, 2, 1].map((stars) => counts.filter((c) => Math.round(Number(c._id)) === stars).reduce((s, c) => s + c.n, 0));
+  const total = starCounts.reduce((s, n) => s + n, 0);
+  const average = total === 0 ? 0 : starCounts.reduce((s, n, i) => s + n * (5 - i), 0) / total;
+
+  return {
+    average: Math.round(average * 10) / 10,
+    count: total,
+    starCounts,
+    reviews: recent.map((r) => ({
+      rating: num(r.rating),
+      comment: str(r.comment),
+      customerName: nameOf.get(String(r.customer)) ?? null,
+      service: nameOf.get(serviceOfBooking.get(String(r.booking)) ?? '') ?? null,
+      createdAt: r.createdAt ?? null,
+    })),
+  };
 }

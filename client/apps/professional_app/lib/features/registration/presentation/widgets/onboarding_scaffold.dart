@@ -26,6 +26,8 @@ class OnboardingScaffold extends StatelessWidget {
     required this.buttonLabel,
     required this.onContinue,
     this.orangeButton = false,
+    this.onSave,
+    this.saving = false,
   });
 
   final int step;
@@ -38,6 +40,13 @@ class OnboardingScaffold extends StatelessWidget {
   /// null keeps the button disabled (e.g. a required field is empty).
   final VoidCallback? onContinue;
   final bool orangeButton;
+
+  /// When editing from Profile: saves to the server and returns an error message, or null
+  /// when it worked. Without it, "Save changes" only closes the screen (not saved yet).
+  final Future<String?> Function()? onSave;
+
+  /// True while [onSave] is running (the button shows "Saving…").
+  final bool saving;
 
   @override
   Widget build(BuildContext context) {
@@ -63,20 +72,21 @@ class OnboardingScaffold extends StatelessWidget {
       ),
       bottomNavigationBar: BottomActionBar(
         child: PartnerButton(
-          label: editing ? 'Save changes' : buttonLabel,
+          label: editing ? (saving ? 'Saving…' : 'Save changes') : buttonLabel,
           orange: orangeButton && !editing,
-          onPressed: onContinue == null
+          onPressed: onContinue == null || saving
               ? null
-              : () {
-                  if (editing) {
-                    // TODO(phase-1): save to the server before closing.
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Changes saved')),
-                    );
-                    context.pop();
-                  } else {
+              : () async {
+                  if (!editing) {
                     onContinue!();
+                    return;
                   }
+                  final messenger = ScaffoldMessenger.of(context);
+                  final router = GoRouter.of(context);
+                  // TODO(phase-1): the other steps save to the server too.
+                  final error = onSave == null ? null : await onSave!();
+                  messenger.showSnackBar(SnackBar(content: Text(error ?? 'Changes saved')));
+                  if (error == null && router.canPop()) router.pop();
                 },
         ),
       ),

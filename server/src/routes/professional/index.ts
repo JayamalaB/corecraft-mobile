@@ -9,6 +9,8 @@ import {
   earningsForProfessional,
   findProfessionalForUser,
   jobsForProfessional,
+  reviewsForProfessional,
+  WEEKDAYS,
   setAvailability,
   toAppProfile,
 } from '../../modules/professionals/professional.service.js';
@@ -64,9 +66,18 @@ router.post('/kyc', stub);
 
 // TODO: implement GET/PUT /availability — toggle online, working days, leaves
 router.get('/availability', stub);
-// PUT /api/v1/professional/availability — Online/Offline switch. Body: { isAvailable: boolean }
-// (working days and hours come later with the Availability screen).
-const availabilitySchema = z.object({ isAvailable: z.boolean() }).strict();
+// PUT /api/v1/professional/availability — Online/Offline switch and working days/hours.
+// Body (any of): { isAvailable: boolean, workingDays: ["Mon", ...], workingFrom: "09:00", workingTo: "18:00" }
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time like "09:00"');
+const availabilitySchema = z
+  .object({
+    isAvailable: z.boolean().optional(),
+    workingDays: z.array(z.enum(WEEKDAYS)).min(1, 'Pick at least one working day').max(7).optional(),
+    workingFrom: time.optional(),
+    workingTo: time.optional(),
+  })
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, 'Nothing to change');
 router.put(
   '/availability',
   validateBody(availabilitySchema),
@@ -74,7 +85,7 @@ router.put(
     const found = await findProfessionalForUser(req.user!.sub);
     if (!found) throw AppError.notFound('Partner profile');
     const body = req.body as z.infer<typeof availabilitySchema>;
-    res.json({ data: await setAvailability(found, body.isAvailable) });
+    res.json({ data: await setAvailability(found, body) });
   }),
 );
 
@@ -94,6 +105,13 @@ router.get('/profile', stub);
 router.put('/profile', stub);
 
 // TODO: implement GET /profile/ratings — reviews received
-router.get('/profile/ratings', stub);
+router.get(
+  '/profile/ratings',
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.json({ data: await reviewsForProfessional(found) });
+  }),
+);
 
 export default router;
