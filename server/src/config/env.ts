@@ -11,6 +11,9 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
   MIN_CUSTOMER_APP_VERSION: z.string().default('1.0.0'),
   MIN_PROFESSIONAL_APP_VERSION: z.string().default('1.0.0'),
+  // Which company's settings.app the apps read before login (support contact, versions,
+  // maintenance). Optional while the database has only one company.
+  APP_COMPANY_ID: z.string().default(''),
   // Local testing only, until real SMS is connected: the OTP is returned in the
   // /auth/otp/send response (the app shows it) and the per-IP OTP limit is off.
   // Written as text 'true'/'false' because every .env value is text.

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { getAllCatalogueWithServices } from '../../modules/catalogue/catalogue.service.js';
 import { env } from '../../config/env.js';
+import { getAppSettings } from '../../modules/settings/app-settings.service.js';
 
 const router = Router();
 
@@ -29,16 +30,21 @@ router.get(
   }),
 );
 
-// GET /app-config — returns minimum required app versions from env
-router.get('/app-config', (_req, res) => {
-  res.json({
-    data: {
-      minVersions: {
-        customer: env.MIN_CUSTOMER_APP_VERSION,
-        professional: env.MIN_PROFESSIONAL_APP_VERSION,
+// GET /app-config — read by the apps at start (no login needed).
+// `app` is the admin panel's settings.app (null if not found); minVersions stays for older apps.
+router.get(
+  '/app-config',
+  asyncHandler(async (_req, res) => {
+    res.json({
+      data: {
+        minVersions: {
+          customer: env.MIN_CUSTOMER_APP_VERSION,
+          professional: env.MIN_PROFESSIONAL_APP_VERSION,
+        },
+        app: await getAppSettings(),
       },
-    },
-  });
-});
+    });
+  }),
+);
 
 export default router;
