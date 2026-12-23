@@ -71,6 +71,32 @@ void main() {
     });
   });
 
+  group('Start job / Mark completed (real jobs)', () {
+    test('sends the next status and reloads the job', () async {
+      final server = _FakeServer();
+      final store = JobsStore(dio: server.dio);
+      await store.load();
+      expect(store.byId('BK-00012')!.status, JobStatus.accepted);
+
+      expect(await store.startJob('BK-00012'), isNull);
+      expect(server.posts['/professional/jobs/BK-00012/status'], {'status': 'in_progress'});
+      expect(store.byId('BK-00012')!.status, JobStatus.inProgress);
+
+      expect(await store.completeJob('BK-00012'), isNull);
+      expect(store.byId('BK-00012')!.status, JobStatus.completed);
+      expect(store.busyJobId, isNull);
+    });
+
+    test('a refused change returns the server message and keeps the real status', () async {
+      final server = _FakeServer()..refuse = true;
+      final store = JobsStore(dio: server.dio);
+      await store.load();
+      final error = await store.startJob('BK-00012');
+      expect(error, 'This job was just changed by the CoreCraft team. Please refresh.');
+      expect(store.byId('BK-00012')!.status, JobStatus.accepted);
+    });
+  });
+
   group('JobsStore (live)', () {
     test('loads real bookings and is read only', () async {
       final store = JobsStore(dio: _fakeDio([booking('assigned'), booking('completed', code: 'BK1002'), booking('cancelled', code: 'BK1003')]));
@@ -89,3 +115,45 @@ void main() {
     });
   });
 }
+
+
+/// A fake server for start/complete: records POSTs and answers like the real API.
+class _FakeServer {
+  final posts = <String, Map<String, dynamic>>{};
+  String status = 'assigned';
+  bool refuse = false;
+
+  Dio get dio => Dio()
+    ..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method == 'POST') {
+            posts[options.path] = Map<String, dynamic>.from(options.data as Map);
+            if (refuse) {
+              return handler.reject(
+                DioException(
+                  requestOptions: options,
+                  response: Response(
+                    requestOptions: options,
+                    statusCode: 409,
+                    data: {
+                      'error': {'code': 'CONFLICT', 'message': 'This job was just changed by the CoreCraft team. Please refresh.'},
+                    },
+                  ),
+                ),
+              );
+            }
+            status = (options.data as Map)['status'] as String;
+            return handler.resolve(Response(requestOptions: options, data: {'data': {'status': status}}));
+          }
+          final data = options.path.endsWith('/earnings')
+              ? {'earning': 0, 'paidOut': 0, 'owed': 0}
+              : {
+                  'jobs': [booking(status, code: 'BK-00012')],
+                };
+          return handler.resolve(Response(requestOptions: options, data: {'data': data}));
+        },
+      ),
+    );
+}
+

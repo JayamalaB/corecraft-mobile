@@ -89,12 +89,14 @@ class JobExecutionScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    PartnerCard(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _CardTitle('Work photos'),
+                    // TODO(uploads): real photos via the admin API (POST /api/files); hidden for real jobs.
+                    if (!store.isLive)
+                      PartnerCard(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _CardTitle('Work photos'),
                           const SizedBox(height: AppSpacing.sm + 4),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,16 +175,7 @@ class _ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!store.canChangeStatus) {
-      // Real bookings: the CoreCraft team updates the status in the admin panel for now.
-      return BottomActionBar(
-        child: Text(
-          'Job status is updated by the CoreCraft team for now. Updating it from the app is coming soon.',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
-        ),
-      );
-    }
+    if (store.isLive) return _liveActions(context);
     final (label, orange, hint) = switch (job.status) {
       JobStatus.accepted => ('Start trip', false, null),
       JobStatus.onTheWay => ("I've arrived · Start work", false, null),
@@ -216,6 +209,49 @@ class _ActionBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+extension on _ActionBar {
+  /// Real bookings (admin team's flow): assigned → Start job → in progress → Mark job
+  /// completed → completed. Each step is saved on the server and appears in the admin panel.
+  Widget _liveActions(BuildContext context) {
+    final busy = store.busyJobId == job.id;
+    final isStart = job.status == JobStatus.accepted;
+    return BottomActionBar(
+      child: PartnerButton(
+        label: busy ? 'Saving…' : (isStart ? 'Start job' : 'Mark job completed'),
+        orange: !isStart,
+        onPressed: store.busyJobId != null ? null : () => _confirmAndSend(context, isStart),
+      ),
+    );
+  }
+
+  Future<void> _confirmAndSend(BuildContext context, bool isStart) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isStart ? 'Start this job?' : 'Mark job completed?'),
+        content: Text(
+          isStart
+              ? 'Do this when you reach the customer and begin the work. The CoreCraft team will see it as "In progress".'
+              : 'Only when the work is finished. The CoreCraft team will see it as "Completed".',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not yet')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(isStart ? 'Yes, start' : 'Yes, completed'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final error = isStart ? await store.startJob(job.id) : await store.completeJob(job.id);
+    messenger.showSnackBar(
+      SnackBar(content: Text(error ?? (isStart ? 'Job started. All the best!' : 'Great work! Job marked completed.'))),
     );
   }
 }

@@ -49,8 +49,41 @@ class JobsStore extends ChangeNotifier {
   /// True when showing real bookings from the server.
   bool get isLive => _dio != null;
 
-  /// Status changes are only possible on demo data until the server accepts them.
+  /// Local (in-memory) changes: demo data only. Real jobs use [startJob] / [completeJob].
   bool get canChangeStatus => !isLive;
+
+  /// The job whose status is being sent to the server (its button shows "Saving…").
+  String? busyJobId;
+
+  /// Real job: assigned → in progress. Returns an error message, or null when it worked.
+  Future<String?> startJob(String id) => _sendStatus(id, 'in_progress');
+
+  /// Real job: in progress → completed. Returns an error message, or null when it worked.
+  Future<String?> completeJob(String id, {String? note}) => _sendStatus(id, 'completed', note: note);
+
+  Future<String?> _sendStatus(String id, String status, {String? note}) async {
+    final dio = _dio;
+    if (dio == null || busyJobId != null) return null;
+    busyJobId = id;
+    notifyListeners();
+    String? error;
+    try {
+      await dio.post<Map<String, dynamic>>(
+        '/professional/jobs/${Uri.encodeComponent(id)}/status',
+        data: {'status': status, if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
+      );
+    } on DioException catch (e) {
+      // The server sends errors as { "error": { "code": ..., "message": ... } }.
+      final body = e.response?.data;
+      final errorJson = body is Map ? body['error'] : null;
+      final message = errorJson is Map ? errorJson['message'] : null;
+      error = message is String ? message : 'Could not update the job. Check your internet and try again.';
+    }
+    busyJobId = null;
+    // Reload either way: on success to show the new status, on a conflict to show the admin's change.
+    await load(force: true);
+    return error;
+  }
 
   /// Loads the partner's bookings (once, unless [force]).
   Future<void> load({bool force = false}) async {
