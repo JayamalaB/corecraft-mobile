@@ -11,6 +11,7 @@ Dio _fakeDio(Map<String, dynamic> body) => Dio()
   );
 
 void main() {
+  availabilityTests();
   group('MyProfile.fromJson (admin panel record)', () {
     test('reads a record like Murugan S, with rating as { average, count }', () {
       final me = MyProfile.fromJson({
@@ -102,6 +103,61 @@ void main() {
 
       store.clear();
       expect(store.state, MyProfileState.idle);
+    });
+  });
+}
+
+/// Answers GET /professional/me with Murugan, and PUT /professional/availability as asked.
+Dio _availabilityDio({bool fail = false, List<Object?>? sent}) => Dio()
+  ..interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        if (options.method == 'PUT') {
+          sent?.add(options.data);
+          if (fail) {
+            return handler.reject(
+              DioException(requestOptions: options, type: DioExceptionType.connectionError),
+            );
+          }
+          return handler.resolve(Response(requestOptions: options, data: {'data': options.data}));
+        }
+        return handler.resolve(
+          Response(
+            requestOptions: options,
+            data: {
+              'data': {
+                'profile': {'name': 'Murugan S', 'isAvailable': true},
+              },
+            },
+          ),
+        );
+      },
+    ),
+  );
+
+void availabilityTests() {
+  group('Online / Offline switch', () {
+    test('saves isAvailable and keeps the new value', () async {
+      final sent = <Object?>[];
+      final store = MyProfileStore(_availabilityDio(sent: sent));
+      await store.load();
+      expect(store.profile!.isAvailable, isTrue);
+
+      expect(await store.setAvailable(false), isNull);
+      expect(sent, [
+        {'isAvailable': false},
+      ]);
+      expect(store.profile!.isAvailable, isFalse);
+      expect(store.profile!.name, 'Murugan S'); // everything else kept
+      expect(store.savingAvailability, isFalse);
+    });
+
+    test('moves back and returns a message when saving fails', () async {
+      final store = MyProfileStore(_availabilityDio(fail: true));
+      await store.load();
+      final error = await store.setAvailable(false);
+      expect(error, isNotNull);
+      expect(store.profile!.isAvailable, isTrue);
     });
   });
 }

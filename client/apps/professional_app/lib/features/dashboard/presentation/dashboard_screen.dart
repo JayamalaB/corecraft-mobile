@@ -39,8 +39,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // TODO(phase-1): save with PUT /professional/availability.
-  bool _isOnline = true;
+  /// Online/Offline is saved on the partner's record (isAvailable). Only partners who are
+  /// online get new jobs from the CoreCraft team.
+  Future<void> _setOnline(bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await _profileStore.setAvailable(value);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          error ?? (value ? 'You are online. New jobs can be assigned to you.' : 'You are offline. No new jobs will be assigned.'),
+        ),
+      ),
+    );
+  }
 
   Future<void> _decline(Job request) async {
     final reason = await showRejectReasonSheet(context);
@@ -116,8 +127,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         _OnlineSwitch(
-                          isOnline: _isOnline,
-                          onChanged: (value) => setState(() => _isOnline = value),
+                          isOnline: me?.isAvailable ?? false,
+                          // Disabled until the real profile is loaded, and while saving.
+                          onChanged: me == null || _profileStore.savingAvailability ? null : _setOnline,
                         ),
                       ],
                     ),
@@ -187,7 +199,9 @@ class _OnlineSwitch extends StatelessWidget {
   const _OnlineSwitch({required this.isOnline, required this.onChanged});
 
   final bool isOnline;
-  final ValueChanged<bool> onChanged;
+
+  /// Null = disabled.
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +211,7 @@ class _OnlineSwitch extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
-        onTap: () => onChanged(!isOnline),
+        onTap: onChanged == null ? null : () => onChanged!(!isOnline),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
           child: Row(

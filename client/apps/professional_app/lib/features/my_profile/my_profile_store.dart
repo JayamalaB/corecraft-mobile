@@ -147,6 +147,27 @@ class MyProfile {
     return [days, hours].whereType<String>().join(' · ');
   }
 
+  /// The same profile with a new Online/Offline value.
+  MyProfile withAvailability(bool value) => MyProfile(
+        name: name,
+        phone: phone,
+        email: email,
+        city: city,
+        status: status,
+        isAvailable: value,
+        experienceYears: experienceYears,
+        rating: rating,
+        ratingCount: ratingCount,
+        address: address,
+        bio: bio,
+        workingDays: workingDays,
+        workingFrom: workingFrom,
+        workingTo: workingTo,
+        skills: skills,
+        skillIdCount: skillIdCount,
+        documentCount: documentCount,
+      );
+
   /// "Murugan S" → "MS"
   String get initials =>
       name.split(' ').where((p) => p.isNotEmpty).take(2).map((p) => p[0].toUpperCase()).join();
@@ -181,6 +202,32 @@ class MyProfileStore extends ChangeNotifier {
       errorMessage = e.message ?? 'Could not load your profile';
     }
     notifyListeners();
+  }
+
+  /// True while the Online/Offline switch is being saved.
+  bool savingAvailability = false;
+
+  /// Saves the Online/Offline switch (PUT /professional/availability).
+  /// The switch moves at once; if saving fails it moves back and the error is returned.
+  Future<String?> setAvailable(bool value) async {
+    final before = profile;
+    if (before == null || savingAvailability) return null;
+    profile = before.withAvailability(value);
+    savingAvailability = true;
+    notifyListeners();
+    String? error;
+    try {
+      await _dio.put<Map<String, dynamic>>('/professional/availability', data: {'isAvailable': value});
+    } on DioException catch (e) {
+      profile = before;
+      final body = e.response?.data;
+      final errorJson = body is Map ? body['error'] : null;
+      final message = errorJson is Map ? errorJson['message'] : null;
+      error = message is String ? message : 'Could not change your status. Check your internet and try again.';
+    }
+    savingAvailability = false;
+    notifyListeners();
+    return error;
   }
 
   /// Forget the profile on logout so the next login loads fresh data.

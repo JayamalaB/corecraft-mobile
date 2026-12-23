@@ -275,3 +275,17 @@ export async function changeJobStatus(
   logger.info({ booking: String(booking._id), from, to }, 'Professional changed job status');
   return { status: to, at };
 }
+
+/**
+ * The professional's own Online/Offline switch (guide: `isAvailable`). Writes only
+ * `isAvailable` and `updatedAt` on their own record, in their own company.
+ */
+export async function setAvailability(pro: Doc, isAvailable: boolean): Promise<{ isAvailable: boolean }> {
+  const at = new Date();
+  const result = await Professional.db
+    .collection('professionals')
+    .updateOne({ _id: pro._id, ...companyScope(pro) }, { $set: { isAvailable, updatedAt: at } });
+  if (result.matchedCount === 0) throw AppError.notFound('Partner profile');
+  logger.info({ professional: String(pro._id), isAvailable }, 'Professional changed availability');
+  return { isAvailable };
+}

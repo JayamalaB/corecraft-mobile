@@ -9,6 +9,7 @@ import {
   earningsForProfessional,
   findProfessionalForUser,
   jobsForProfessional,
+  setAvailability,
   toAppProfile,
 } from '../../modules/professionals/professional.service.js';
 
@@ -63,7 +64,19 @@ router.post('/kyc', stub);
 
 // TODO: implement GET/PUT /availability — toggle online, working days, leaves
 router.get('/availability', stub);
-router.put('/availability', stub);
+// PUT /api/v1/professional/availability — Online/Offline switch. Body: { isAvailable: boolean }
+// (working days and hours come later with the Availability screen).
+const availabilitySchema = z.object({ isAvailable: z.boolean() }).strict();
+router.put(
+  '/availability',
+  validateBody(availabilitySchema),
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    const body = req.body as z.infer<typeof availabilitySchema>;
+    res.json({ data: await setAvailability(found, body.isAvailable) });
+  }),
+);
 
 // GET /api/v1/professional/earnings — earned, paid out and still owed (read only).
 router.get(
