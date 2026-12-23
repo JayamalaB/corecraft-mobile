@@ -12,6 +12,11 @@ import { generateOpenApiDocument } from './docs/registry.js';
 export function createApp() {
   const app = express();
 
+  // On the VPS, Apache (same machine) forwards requests to us, so every request comes
+  // from 127.0.0.1. Trusting the local proxy makes req.ip the real client IP (from the
+  // X-Forwarded-For header) — otherwise the per-IP OTP limit would count all users together.
+  app.set('trust proxy', 'loopback');
+
   // Security
   app.use(helmet());
   app.use(
@@ -31,7 +36,7 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-  // API routes
+  // API routes (health check: GET /api/v1/public/health)
   app.use('/api/v1', apiRouter);
 
   // OpenAPI docs
@@ -39,7 +44,8 @@ export function createApp() {
     res.json(generateOpenApiDocument());
   });
   app.get('/api/docs', (_req, res) => {
-    const spec = `/api/docs.json`;
+    // Relative, so it also works under a sub-path (chat.neuralarc.com/corecraft/api/docs).
+    const spec = `docs.json`;
     res.send(`<!DOCTYPE html>
 <html>
   <head>

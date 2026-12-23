@@ -32,6 +32,8 @@ describe('Auth — OTP flow', () => {
       .send({ phone, role });
     expect(res.status).toBe(200);
     expect(res.body.message).toBe('OTP sent');
+    // DEV_OTP_MODE is off here (as in production), so the code must not be in the reply.
+    expect(res.body.devOtp).toBeUndefined();
   });
 
   it('POST /auth/otp/verify rejects wrong OTP', async () => {

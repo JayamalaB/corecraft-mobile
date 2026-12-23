@@ -4,12 +4,20 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   PORT: z.coerce.number().default(3000),
   MONGO_URI: z.string().min(1, 'MONGO_URI is required'),
-  REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
+  // Optional: leave empty to run without Redis (background jobs are then switched off).
+  REDIS_URL: z.string().default(''),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   CORS_ORIGINS: z.string().default('http://localhost:3001'),
   MIN_CUSTOMER_APP_VERSION: z.string().default('1.0.0'),
   MIN_PROFESSIONAL_APP_VERSION: z.string().default('1.0.0'),
+  // Local testing only, until real SMS is connected: the OTP is returned in the
+  // /auth/otp/send response (the app shows it) and the per-IP OTP limit is off.
+  // Written as text 'true'/'false' because every .env value is text.
+  DEV_OTP_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 const result = envSchema.safeParse(process.env);
@@ -22,3 +30,9 @@ if (!result.success) {
 
 export const env = result.data;
 export type Env = typeof env;
+
+// Redis (background job queue) is used only when REDIS_URL is set.
+export const isRedisEnabled = env.REDIS_URL.trim() !== '';
+
+// Dev OTP mode can never be on in production, whatever .env says.
+export const isDevOtpMode = env.DEV_OTP_MODE && env.NODE_ENV !== 'production';

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { getAllCatalogueWithServices } from '../../modules/catalogue/catalogue.service.js';
 import { env } from '../../config/env.js';
@@ -11,6 +12,8 @@ router.get(
   asyncHandler(async (_req, res) => {
     res.json({
       status: 'ok',
+      // Lets you confirm on a deployed server that MongoDB is reachable too.
+      db: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
     });

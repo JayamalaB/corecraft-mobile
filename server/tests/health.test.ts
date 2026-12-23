@@ -19,6 +19,7 @@ describe('GET /api/v1/public/health', () => {
     const res = await request(app).get('/api/v1/public/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
+    expect(['connected', 'disconnected']).toContain(res.body.db);
     expect(res.body.timestamp).toBeDefined();
     expect(res.body.uptime).toBeGreaterThanOrEqual(0);
   });

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, requireRole } from '../../shared/middleware/authenticate.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
+import { findProfessionalForUser } from '../../modules/professionals/professional.service.js';
 
 const router = Router();
 router.use(authenticate, requireRole('professional'));
@@ -9,6 +10,16 @@ router.use(authenticate, requireRole('professional'));
 const stub = asyncHandler(async (_req, _res) => {
   throw AppError.notImplemented();
 });
+
+// GET /api/v1/professional/me — the logged-in professional's profile.
+// profile is null until they finish Registration; the app uses that to pick the next screen.
+router.get(
+  '/me',
+  asyncHandler(async (req, res) => {
+    const profile = await findProfessionalForUser(req.user!.sub);
+    res.json({ data: { profile, isRegistered: profile !== null } });
+  }),
+);
 
 // TODO: implement GET /jobs — list assigned jobs
 router.get('/jobs', stub);

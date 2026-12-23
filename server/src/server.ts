@@ -5,17 +5,22 @@ import { connectDB, disconnectDB } from './config/db.js';
 import { getRedis, disconnectRedis } from './config/redis.js';
 import { createSocketServer } from './sockets/index.js';
 import { startWorkers } from './jobs/worker.js';
-import { env } from './config/env.js';
+import { env, isRedisEnabled } from './config/env.js';
 import { logger } from './shared/utils/logger.js';
 
 async function main() {
   await connectDB();
-  getRedis().connect().catch(() => {}); // lazy connect — ignore initial error; will retry
 
   const app = createApp();
   const httpServer = createServer(app);
   createSocketServer(httpServer);
-  startWorkers();
+
+  if (isRedisEnabled) {
+    getRedis().connect().catch(() => {}); // lazy connect — ignore initial error; will retry
+    startWorkers();
+  } else {
+    logger.warn('REDIS_URL is empty: running without Redis, background jobs are off');
+  }
 
   httpServer.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'CoreCraft API server started');

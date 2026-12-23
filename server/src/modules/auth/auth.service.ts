@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { randomInt } from 'crypto';
-import { env } from '../../config/env.js';
+import { createHash, randomInt, randomUUID } from 'crypto';
+import { env, isDevOtpMode } from '../../config/env.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { smsProvider } from '../../shared/providers/sms.provider.js';
 import { OtpRecord } from './auth.model.js';
@@ -25,10 +25,22 @@ function signAccessToken(userId: string, role: UserRole): string {
 }
 
 function signRefreshToken(userId: string, role: UserRole): string {
-  return jwt.sign({ sub: userId, role }, env.JWT_REFRESH_SECRET, { expiresIn: REFRESH_TOKEN_TTL });
+  // jwtid makes every refresh token unique, even two issued in the same second.
+  return jwt.sign({ sub: userId, role }, env.JWT_REFRESH_SECRET, {
+    expiresIn: REFRESH_TOKEN_TTL,
+    jwtid: randomUUID(),
+  });
 }
 
-export async function sendOtp(phone: string, role: UserRole): Promise<void> {
+// Refresh tokens are long random JWTs, so a fast SHA-256 hash is the right fit.
+// bcrypt must not be used here: it only reads the first 72 bytes, and all of one
+// user's refresh tokens share those bytes, so every token would match every hash.
+function hashRefreshToken(rawToken: string): string {
+  return createHash('sha256').update(rawToken).digest('hex');
+}
+
+// Returns { devOtp } only in dev OTP mode, so the app can show the code while testing.
+export async function sendOtp(phone: string, role: UserRole): Promise<{ devOtp?: string }> {
   const windowStart = new Date(Date.now() - OTP_RATE_LIMIT_WINDOW_SECONDS * 1000);
   const recentCount = await OtpRecord.countDocuments({
     phone,
@@ -45,6 +57,8 @@ export async function sendOtp(phone: string, role: UserRole): Promise<void> {
 
   await OtpRecord.create({ phone, role, otpHash, expiresAt });
   await smsProvider.sendOtp(phone, otp);
+
+  return isDevOtpMode ? { devOtp: otp } : {};
 }
 
 export async function verifyOtp(
@@ -75,7 +89,7 @@ export async function verifyOtp(
 
   const accessToken = signAccessToken(user._id.toString(), role);
   const rawRefresh = signRefreshToken(user._id.toString(), role);
-  const refreshHash = await bcrypt.hash(rawRefresh, 10);
+  const refreshHash = hashRefreshToken(rawRefresh);
   const refreshExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   user.refreshTokens.push({ hash: refreshHash, expiresAt: refreshExpiry, createdAt: new Date() });
@@ -101,33 +115,27 @@ export async function refreshTokens(
   if (!user) throw AppError.unauthorized('User not found');
 
   const now = new Date();
-  const matchIndex = (
-    await Promise.all(
-      user.refreshTokens
-        .filter((t) => t.expiresAt > now)
-        .map(async (t, i) => {
-          const match = await bcrypt.compare(rawRefreshToken, t.hash);
-          return match ? i : -1;
-        }),
-    )
-  ).find((i) => i >= 0);
+  const presentedHash = hashRefreshToken(rawRefreshToken);
+  const matchIndex = user.refreshTokens.findIndex(
+    (t) => t.hash === presentedHash && t.expiresAt > now,
+  );
 
-  if (matchIndex === undefined || matchIndex < 0) {
+  if (matchIndex < 0) {
     throw AppError.unauthorized('Refresh token not recognised — please log in again');
   }
 
   const role = payload['role'] as UserRole;
   const newAccess = signAccessToken(user._id.toString(), role);
   const newRawRefresh = signRefreshToken(user._id.toString(), role);
-  const newHash = await bcrypt.hash(newRawRefresh, 10);
   const newExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-  // Rotate: remove old token, add new one
+  // Rotate: replace the presented token with the new one, and drop expired ones.
   user.refreshTokens.splice(matchIndex, 1, {
-    hash: newHash,
+    hash: hashRefreshToken(newRawRefresh),
     expiresAt: newExpiry,
     createdAt: new Date(),
   });
+  user.refreshTokens = user.refreshTokens.filter((t) => t.expiresAt > now);
   await user.save();
 
   return { accessToken: newAccess, refreshToken: newRawRefresh };
@@ -137,15 +145,13 @@ export async function logout(userId: string, rawRefreshToken: string): Promise<v
   const user = await findUserById(userId);
   if (!user) return;
 
-  const remaining = (
-    await Promise.all(
-      user.refreshTokens.map(async (t) => {
-        const match = await bcrypt.compare(rawRefreshToken, t.hash);
-        return match ? null : t;
-      }),
-    )
-  ).filter((t) => t !== null);
-
-  user.refreshTokens = remaining as typeof user.refreshTokens;
+  const presentedHash = hashRefreshToken(rawRefreshToken);
+  user.refreshTokens = user.refreshTokens.filter((t) => t.hash !== presentedHash);
   await user.save();
+}
+
+export async function getCurrentUser(userId: string): Promise<IUser> {
+  const user = await findUserById(userId);
+  if (!user) throw AppError.unauthorized('User not found');
+  return user;
 }

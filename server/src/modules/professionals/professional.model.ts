@@ -18,7 +18,8 @@ export interface IAvailability {
 
 export interface IProfessional extends Document {
   _id: Types.ObjectId;
-  userId: Types.ObjectId;
+  userId?: Types.ObjectId;
+  phone?: string;
   name: string;
   partnerType: PartnerType;
   skills: string[];
@@ -31,9 +32,17 @@ export interface IProfessional extends Document {
   updatedAt: Date;
 }
 
+// NOTE: the `professionals` collection is shared with the CoreCraft admin panel, which
+// creates professionals with `phone` (and no `userId`). So:
+//  - userId is optional, and its unique index is SPARSE (records without userId are
+//    ignored) — a plain unique index would stop the admin adding a 2nd professional.
+//  - phone is declared so queries on it are not stripped (strictQuery) — no index here,
+//    the admin panel owns this collection's indexes.
+// TODO(admin-sync): align the remaining fields with the admin panel's model.
 const professionalSchema = new Schema<IProfessional>(
   {
-    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', index: { unique: true, sparse: true } },
+    phone: { type: String },
     name: { type: String, required: true },
     partnerType: {
       type: String,

@@ -19,6 +19,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "seed": "tsx scripts/seed.ts",
+    "db:sync-indexes": "tsx scripts/sync-indexes.ts",
+    "db:report": "tsx scripts/db-report.ts",
     "openapi:export": "tsx scripts/export-openapi.ts"
   },
   "dependencies": {
