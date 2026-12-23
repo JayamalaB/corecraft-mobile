@@ -1,5 +1,6 @@
 import { Types } from 'mongoose';
 import { logger } from '../../shared/utils/logger.js';
+import { AppError } from '../../shared/errors/AppError.js';
 import { Professional } from './professional.model.js';
 import { User } from '../users/user.model.js';
 
@@ -226,4 +227,51 @@ export async function earningsForProfessional(pro: Doc): Promise<Record<string, 
       paidAt: p.paidAt ?? null,
     })),
   };
+}
+
+/** Statuses the professional may set, and the status the booking must have first (guide: section 4). */
+const NEXT_STATUS = { in_progress: 'assigned', completed: 'in_progress' } as const;
+export type ProfessionalJobStatus = keyof typeof NEXT_STATUS;
+
+/**
+ * The professional starts or finishes a job: assigned → in_progress → completed.
+ *
+ * The first write to the shared database, so it follows the admin team's rules exactly:
+ * only the professional's own booking in their own company, only an active professional,
+ * only the next status in the flow, and every change appends a timeline entry
+ * (`{ status, note?, byName, at }`, the shape the admin panel uses). Only `status`,
+ * `updatedAt` and `timeline` are touched. The update is conditional on the current
+ * status, so a change made by the admin at the same moment is never overwritten.
+ */
+export async function changeJobStatus(
+  pro: Doc,
+  idOrCode: string,
+  to: ProfessionalJobStatus,
+  note?: string,
+): Promise<{ status: ProfessionalJobStatus; at: Date }> {
+  if (pro.status !== 'active') {
+    throw AppError.forbidden('Only active partners can update jobs. Please contact CoreCraft.');
+  }
+  const bookings = Professional.db.collection('bookings');
+  // The app knows jobs by their code ("BK-00012"); the database id also works.
+  const which = /^[0-9a-fA-F]{24}$/.test(idOrCode) ? { _id: new Types.ObjectId(idOrCode) } : { code: idOrCode };
+  const filter = { ...which, professional: pro._id, ...companyScope(pro) };
+
+  const booking = await bookings.findOne(filter, { projection: { status: 1 } });
+  if (!booking) throw AppError.notFound('Job');
+  const from = NEXT_STATUS[to];
+  if (booking.status !== from) throw AppError.invalidTransition(String(booking.status), to);
+
+  const at = new Date();
+  const entry: Record<string, unknown> = { status: to, byName: str(pro.name) ?? 'Professional', at };
+  if (note?.trim()) entry.note = note.trim();
+  const result = await bookings.updateOne(
+    { ...filter, status: from },
+    { $set: { status: to, updatedAt: at }, $push: { timeline: entry } } as never,
+  );
+  if (result.modifiedCount === 0) {
+    throw AppError.conflict('This job was just changed by the CoreCraft team. Please refresh.');
+  }
+  logger.info({ booking: String(booking._id), from, to }, 'Professional changed job status');
+  return { status: to, at };
 }

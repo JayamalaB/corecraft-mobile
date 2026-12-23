@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { authenticate, requireRole } from '../../shared/middleware/authenticate.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
+import { z } from 'zod';
+import { validateBody } from '../../shared/middleware/validate.js';
 import {
+  changeJobStatus,
   earningsForProfessional,
   findProfessionalForUser,
   jobsForProfessional,
@@ -37,8 +40,22 @@ router.get(
   }),
 );
 router.get('/jobs/:id', stub);
-// TODO: implement POST /jobs/:id/status — transition job status (ACCEPT, ON_THE_WAY, etc.)
-router.post('/jobs/:id/status', stub);
+// POST /api/v1/professional/jobs/:id/status — start or finish a job (:id = booking code or id).
+// Body: { status: "in_progress" | "completed", note?: string }
+const jobStatusSchema = z.object({
+  status: z.enum(['in_progress', 'completed']),
+  note: z.string().trim().max(500).optional(),
+});
+router.post(
+  '/jobs/:id/status',
+  validateBody(jobStatusSchema),
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    const body = req.body as z.infer<typeof jobStatusSchema>;
+    res.json({ data: await changeJobStatus(found, req.params.id!, body.status, body.note) });
+  }),
+);
 
 // TODO: implement GET/PUT /kyc — KYC submission and status
 router.get('/kyc', stub);
