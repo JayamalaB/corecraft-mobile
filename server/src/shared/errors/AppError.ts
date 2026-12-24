@@ -9,6 +9,7 @@ export type ErrorCode =
   | 'OTP_EXPIRED'
   | 'INVALID_TRANSITION'
   | 'NOT_IMPLEMENTED'
+  | 'JOIN_CLOSED'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

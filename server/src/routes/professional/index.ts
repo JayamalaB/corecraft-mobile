@@ -14,9 +14,18 @@ import {
   setAvailability,
   toAppProfile,
 } from '../../modules/professionals/professional.service.js';
+import { enquiriesForProfessional } from '../../modules/professionals/enquiries.service.js';
+import {
+  JOIN_DOC_TYPES,
+  joinOptions,
+  registerProfessional,
+  type JoinDocType,
+} from '../../modules/professionals/registration.service.js';
 
 const router = Router();
 router.use(authenticate, requireRole('professional'));
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time like "09:00"');
 
 const stub = asyncHandler(async (_req, _res) => {
   throw AppError.notImplemented();
@@ -30,6 +39,49 @@ router.get(
     const found = await findProfessionalForUser(req.user!.sub);
     const profile = found ? await toAppProfile(found) : null;
     res.json({ data: { profile, isRegistered: profile !== null } });
+  }),
+);
+
+// GET /api/v1/professional/join-options — skills (active categories), cities (service areas)
+// and document types for the join form. Read only.
+router.get(
+  '/join-options',
+  asyncHandler(async (_req, res) => {
+    res.json({ data: await joinOptions() });
+  }),
+);
+
+// POST /api/v1/professional/register — a new partner joins. Creates their record as
+// "pending"; the CoreCraft team approves it in the admin panel. The phone comes from the login.
+const joinSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter your full name').max(80),
+    email: z.union([z.literal(''), z.string().trim().email('Enter a valid email').max(120)]).optional(),
+    city: z.string().trim().min(1, 'Pick your city').max(80),
+    experienceYears: z.number().int().min(0).max(60),
+    skills: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).min(1, 'Pick at least one skill').max(10),
+    bio: z.string().trim().max(500).optional(),
+    address: z.string().trim().max(300).optional(),
+    workingDays: z.array(z.enum(WEEKDAYS)).min(1, 'Pick at least one working day').max(7),
+    workingFrom: time,
+    workingTo: time,
+    documents: z
+      .array(
+        z.object({
+          docType: z.enum(Object.keys(JOIN_DOC_TYPES) as [JoinDocType, ...JoinDocType[]]),
+          number: z.string().trim().min(3, 'Enter the document number').max(40),
+        }),
+      )
+      .min(1, 'Add at least one ID document')
+      .max(6),
+  })
+  .strict();
+router.post(
+  '/register',
+  validateBody(joinSchema),
+  asyncHandler(async (req, res) => {
+    const created = await registerProfessional(req.user!.sub, req.body as z.infer<typeof joinSchema>);
+    res.status(201).json({ data: { profile: await toAppProfile(created), isRegistered: true } });
   }),
 );
 
@@ -60,6 +112,17 @@ router.post(
   }),
 );
 
+// GET /api/v1/professional/enquiries — customer enquiries this partner may quote for (skill +
+// city, while active and online), plus the ones they already quoted on. Read only.
+router.get(
+  '/enquiries',
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.json({ data: await enquiriesForProfessional(found) });
+  }),
+);
+
 // TODO: implement GET/PUT /kyc — KYC submission and status
 router.get('/kyc', stub);
 router.post('/kyc', stub);
@@ -68,7 +131,6 @@ router.post('/kyc', stub);
 router.get('/availability', stub);
 // PUT /api/v1/professional/availability — Online/Offline switch and working days/hours.
 // Body (any of): { isAvailable: boolean, workingDays: ["Mon", ...], workingFrom: "09:00", workingTo: "18:00" }
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time like "09:00"');
 const availabilitySchema = z
   .object({
     isAvailable: z.boolean().optional(),
