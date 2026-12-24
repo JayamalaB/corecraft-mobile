@@ -37,27 +37,46 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Future<void> _cancel() async {
-    final confirmed = await showDialog<bool>(
+    final reasonCtrl = TextEditingController();
+    final reason = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Cancel booking?'),
-        content: const Text('Are you sure you want to cancel this booking?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Please provide a reason for cancellation.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'e.g. Change of plans',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('No'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
+            onPressed: () {
+              final r = reasonCtrl.text.trim();
+              Navigator.pop(ctx, r.isEmpty ? 'Cancelled by customer' : r);
+            },
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Yes, cancel'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (reason == null || !mounted) return;
     setState(() => _cancelling = true);
-    final result = await context.read<BookingRepository>().cancelBooking(widget.bookingId, '');
+    final result = await context.read<BookingRepository>().cancelBooking(widget.bookingId, reason);
     setState(() => _cancelling = false);
     if (!mounted) return;
     result.fold(

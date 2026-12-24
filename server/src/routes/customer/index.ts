@@ -290,12 +290,10 @@ router.post(
     const existing = await Review.findOne({ booking: booking._id });
     if (existing) throw AppError.conflict('Review already submitted for this booking');
 
-    if (!booking.professional) throw AppError.badRequest('No professional assigned to this booking');
-
     const review = await Review.create({
       booking: booking._id,
       customer: customerId(req),
-      professional: booking.professional,
+      ...(booking.professional ? { professional: booking.professional } : {}),
       rating,
       tags,
       comment,
