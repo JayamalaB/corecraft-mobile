@@ -30,7 +30,15 @@ function formatLine(raw: string): string {
     const skip = new Set(['level', 'time', 'pid', 'hostname', 'msg', 'req', 'res', 'responseTime']);
     const extras = Object.entries(obj)
       .filter(([k]) => !skip.has(k))
-      .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`)
+      .map(([k, v]) => {
+        if (k === 'err' && v && typeof v === 'object') {
+          const e = v as Record<string, unknown>;
+          const msg = e['message'] ?? e['type'] ?? '?';
+          const stack = typeof e['stack'] === 'string' ? '\n  ' + (e['stack'] as string).split('\n').slice(0, 3).join('\n  ') : '';
+          return `err="${msg}"${stack}`;
+        }
+        return `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`;
+      })
       .join(' ');
 
     return `${time} | ${level} | ${msg}${extras ? '  ' + extras : ''}\n`;

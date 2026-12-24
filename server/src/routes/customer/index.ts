@@ -187,9 +187,13 @@ router.post(
   validateBody(createBookingSchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createBookingSchema>;
+    logger.info({ customerId: customerId(req), serviceId: body.serviceId, city: body.city, scheduledAt: body.scheduledAt }, '📅 [createBooking] step1: start');
 
     const pricing = await lookupPrice(body.serviceId, body.city, body.zone);
+    logger.info({ pricing }, '📅 [createBooking] step2: pricing resolved');
+
     const code = await nextCode('BK');
+    logger.info({ code }, '📅 [createBooking] step3: code generated');
 
     const booking = await Booking.create({
       code,
@@ -205,6 +209,7 @@ router.post(
       timeline: [{ status: 'pending', byName: 'Customer', at: new Date() }],
       ...pricing,
     });
+    logger.info({ bookingId: booking._id, code }, '✅ [createBooking] step4: booking created');
 
     res.status(201).json({ data: booking });
   }),
