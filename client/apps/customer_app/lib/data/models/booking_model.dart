@@ -74,6 +74,7 @@ class BookingModel {
     this.basePrice = 0,
     this.visitCharge = 0,
     this.taxAmount = 0,
+    this.hasReview = false,
   });
 
   final String id;
@@ -93,6 +94,7 @@ class BookingModel {
   final String? customerNote;
   final String? cancelReason;
   final List<TimelineEntryModel> timeline;
+  final bool hasReview;
 
   bool get isActive => ['pending', 'assigned', 'in_progress'].contains(status);
   bool get isCompleted => status == 'completed';
@@ -125,6 +127,7 @@ class BookingModel {
       city: json['city'] as String?,
       customerNote: json['customerNote'] as String?,
       cancelReason: json['cancelReason'] as String?,
+      hasReview: json['hasReview'] as bool? ?? false,
       service: svcRaw is Map<String, dynamic> ? ServiceSnap.fromJson(svcRaw) : null,
       professional: proRaw is Map<String, dynamic> ? ProfessionalSnap.fromJson(proRaw) : null,
       timeline: (json['timeline'] as List<dynamic>? ?? [])

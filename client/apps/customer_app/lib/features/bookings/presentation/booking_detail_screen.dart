@@ -305,7 +305,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ],
           ],
 
-          if (b.isCompleted) ...[
+          if (b.isCompleted && b.professional != null && !b.hasReview) ...[
             const SizedBox(height: AppSpacing.sm),
             AppButton(
               label: 'Write a review',

@@ -225,7 +225,8 @@ router.get(
       .populate('professional', 'name phone rating')
       .lean();
     if (!booking) throw AppError.notFound('Booking');
-    res.json({ data: booking });
+    const hasReview = !!(await Review.exists({ booking: booking._id }));
+    res.json({ data: { ...booking, hasReview } });
   }),
 );
 
