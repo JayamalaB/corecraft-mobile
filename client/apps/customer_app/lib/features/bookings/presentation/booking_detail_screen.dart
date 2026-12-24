@@ -396,7 +396,10 @@ class _TimelineTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(entry.note ?? entry.status,
+                  Text(
+                      (entry.note != null && entry.note!.isNotEmpty)
+                          ? entry.note!
+                          : _statusLabel(entry.status),
                       style: const TextStyle(
                           fontWeight: FontWeight.w500,
                           color: AppColors.textPrimary)),
@@ -417,4 +420,13 @@ class _TimelineTile extends StatelessWidget {
                     'Jul','Aug','Sep','Oct','Nov','Dec'];
     return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
   }
+
+  static String _statusLabel(String status) => switch (status) {
+    'pending'     => 'Booking created',
+    'assigned'    => 'Technician assigned',
+    'in_progress' => 'Work in progress',
+    'completed'   => 'Work completed',
+    'cancelled'   => 'Booking cancelled',
+    _             => status,
+  };
 }
