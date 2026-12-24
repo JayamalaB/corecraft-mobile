@@ -13,9 +13,10 @@ final class AuthLoading extends AuthState {
 }
 
 final class AuthOtpSent extends AuthState {
-  const AuthOtpSent({required this.phoneNumber});
+  const AuthOtpSent({required this.phoneNumber, this.retryAfterSeconds = 30});
 
   final String phoneNumber;
+  final int retryAfterSeconds;
 }
 
 final class AuthAuthenticated extends AuthState {

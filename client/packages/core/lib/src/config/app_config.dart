@@ -14,13 +14,13 @@ class AppConfig {
 
   static const AppConfig dev = AppConfig(
     flavor: 'dev',
-    apiBaseUrl: 'http://10.0.2.2:3000/api/v1',
+    apiBaseUrl: 'http://localhost:30016/api/v1',
     enableLogging: true,
   );
 
   static const AppConfig staging = AppConfig(
     flavor: 'staging',
-    apiBaseUrl: 'https://staging-api.corecraft.in/api/v1',
+    apiBaseUrl: 'https://corecraft.neuralarc.com/api/v1',
     enableLogging: true,
   );
 

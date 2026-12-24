@@ -11,8 +11,10 @@ const OTP_RATE_LIMIT = 3;
 const OTP_RATE_WINDOW_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_TTL = '8h';
 
-function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+function generateOtp(phone: string): string {
+  // Use last 4 digits of phone padded to 6 digits (e.g. 9879 → 009879)
+  const digits = phone.replace(/\D/g, '');
+  return digits.slice(-4).padStart(6, '0');
 }
 
 export function signAccessToken(customerId: string): string {
@@ -30,7 +32,7 @@ export async function sendOtp(phone: string): Promise<{ retryAfterSeconds: numbe
     throw AppError.tooManyRequests('Too many OTP requests. Try again in 10 minutes.');
   }
 
-  const otp = generateOtp();
+  const otp = generateOtp(phone);
   const otpHash = await bcrypt.hash(otp, 10);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
@@ -44,7 +46,7 @@ export async function sendOtp(phone: string): Promise<{ retryAfterSeconds: numbe
   return { retryAfterSeconds: Math.round(OTP_TTL_MS / 1000) };
 }
 
-export async function verifyOtp(phone: string, otp: string): Promise<{ accessToken: string; customer: object }> {
+export async function verifyOtp(phone: string, otp: string): Promise<{ accessToken: string; isNewCustomer: boolean; customer: object }> {
   const record = await OtpRecord.findOne({ phone, role: 'customer' }).sort({ createdAt: -1 });
   if (!record) throw AppError.unauthorized('OTP not found or expired. Request a new one.');
 
@@ -66,11 +68,21 @@ export async function verifyOtp(phone: string, otp: string): Promise<{ accessTok
 
   await record.deleteOne();
 
-  // Find or create customer
-  let customer = await Customer.findOne({ phone });
+  // Normalise phone: the app always sends +91XXXXXXXXXX; admin panel may store without country code.
+  // Search both forms so an admin-created record is found on first OTP login.
+  const shortPhone = phone.replace(/^\+91/, '');
+  let customer = await Customer.findOne({ phone: { $in: [phone, shortPhone] } });
+  let isNewCustomer = false;
   if (!customer) {
     customer = await Customer.create({ phone, name: phone, status: 'active' });
+    isNewCustomer = true;
     logger.info({ phone }, 'New customer created on first OTP verify');
+  } else if (customer.phone !== phone) {
+    // Migrate the stored phone to the canonical +91 form
+    logger.info({ phone, storedPhone: customer.phone, name: customer.name ?? '(null)' }, '🔄 [verifyOtp] migrating phone, existing customer name');
+    customer.phone = phone;
+  } else {
+    logger.info({ phone, name: customer.name ?? '(null)' }, '✅ [verifyOtp] existing customer found');
   }
 
   if (customer.status === 'blocked') {
@@ -91,5 +103,5 @@ export async function verifyOtp(phone: string, otp: string): Promise<{ accessTok
     lastLoginAt: customer.lastLoginAt,
   };
 
-  return { accessToken, customer: safeCustomer };
+  return { accessToken, isNewCustomer, customer: safeCustomer };
 }

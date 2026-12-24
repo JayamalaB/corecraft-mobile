@@ -1,9 +1,10 @@
-import { Router, Request } from 'express';
+﻿import { Router, Request } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole } from '../../shared/middleware/authenticate.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { validate } from '../../shared/middleware/validate.js';
+import { validateBody } from '../../shared/middleware/validate.js';
+import { logger } from '../../shared/utils/logger.js';
 import { Customer } from '../../modules/customers/customer.model.js';
 import { Booking } from '../../modules/bookings/booking.model.js';
 import { Enquiry } from '../../modules/enquiries/enquiry.model.js';
@@ -22,7 +23,7 @@ function customerId(req: Request): string {
   return req.user!.sub;
 }
 
-// ── Profile ──────────────────────────────────────────────────────────────────
+// â”€â”€ Profile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/me',
@@ -31,6 +32,7 @@ router.get(
       .select('-otpCode -otpExpiry -deviceTokens -blockReason -blockedAt -blockedBy')
       .lean();
     if (!customer) throw AppError.notFound('Customer');
+    logger.info({ customerId: customerId(req), name: customer.name ?? '(null)', phone: customer.phone }, 'ðŸ‘¤ [getProfile] name in DB');
     res.json({ data: customer });
   }),
 );
@@ -42,20 +44,22 @@ const updateProfileSchema = z.object({
 
 router.put(
   '/me',
-  validate(updateProfileSchema),
+  validateBody(updateProfileSchema),
   asyncHandler(async (req, res) => {
     const updates = req.body as z.infer<typeof updateProfileSchema>;
+    logger.info({ customerId: customerId(req), updates }, 'ðŸ“ [updateProfile] received');
     const customer = await Customer.findByIdAndUpdate(
       customerId(req),
       { $set: updates },
       { new: true, runValidators: true },
     ).select('-otpCode -otpExpiry -deviceTokens -blockReason -blockedAt -blockedBy');
     if (!customer) throw AppError.notFound('Customer');
+    logger.info({ customerId: customerId(req), savedName: customer.name }, 'âœ… [updateProfile] saved');
     res.json({ data: customer });
   }),
 );
 
-// ── Addresses ─────────────────────────────────────────────────────────────────
+// â”€â”€ Addresses â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/me/addresses',
@@ -78,7 +82,7 @@ const addressSchema = z.object({
 
 router.post(
   '/me/addresses',
-  validate(addressSchema),
+  validateBody(addressSchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof addressSchema>;
     const customer = await Customer.findById(customerId(req));
@@ -97,7 +101,7 @@ router.post(
 
 router.put(
   '/me/addresses/:addressId',
-  validate(addressSchema.partial()),
+  validateBody(addressSchema.partial()),
   asyncHandler(async (req, res) => {
     const body = req.body as Partial<z.infer<typeof addressSchema>>;
     const customer = await Customer.findById(customerId(req));
@@ -140,7 +144,7 @@ router.delete(
   }),
 );
 
-// ── Bookings ──────────────────────────────────────────────────────────────────
+// â”€â”€ Bookings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/bookings',
@@ -180,7 +184,7 @@ const createBookingSchema = z.object({
 
 router.post(
   '/bookings',
-  validate(createBookingSchema),
+  validateBody(createBookingSchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createBookingSchema>;
 
@@ -225,7 +229,7 @@ const cancelBookingSchema = z.object({
 
 router.post(
   '/bookings/:id/cancel',
-  validate(cancelBookingSchema),
+  validateBody(cancelBookingSchema),
   asyncHandler(async (req, res) => {
     const { reason } = req.body as z.infer<typeof cancelBookingSchema>;
     const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) });
@@ -268,7 +272,7 @@ const reviewSchema = z.object({
 
 router.post(
   '/bookings/:id/review',
-  validate(reviewSchema),
+  validateBody(reviewSchema),
   asyncHandler(async (req, res) => {
     const { rating, tags, comment } = req.body as z.infer<typeof reviewSchema>;
     const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) });
@@ -295,7 +299,7 @@ router.post(
   }),
 );
 
-// ── Enquiries ─────────────────────────────────────────────────────────────────
+// â”€â”€ Enquiries â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/enquiries',
@@ -336,7 +340,7 @@ const createEnquirySchema = z.object({
 
 router.post(
   '/enquiries',
-  validate(createEnquirySchema),
+  validateBody(createEnquirySchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createEnquirySchema>;
 
@@ -387,7 +391,7 @@ const quoteRespondSchema = z.object({
 
 router.post(
   '/enquiries/:id/quotes/:quoteId/respond',
-  validate(quoteRespondSchema),
+  validateBody(quoteRespondSchema),
   asyncHandler(async (req, res) => {
     const { action, note } = req.body as z.infer<typeof quoteRespondSchema>;
     const enquiry = await Enquiry.findOne({ _id: req.params.id, customer: customerId(req) });
@@ -408,7 +412,7 @@ router.post(
     } else if (action === 'reject') {
       quote.customerStatus = 'rejected';
     } else {
-      // request_changes — mark as revision_requested, add note to description
+      // request_changes â€” mark as revision_requested, add note to description
       quote.customerStatus = 'revision_requested';
       if (note) {
         enquiry.description = enquiry.description
@@ -422,7 +426,7 @@ router.post(
   }),
 );
 
-// ── Complaints ────────────────────────────────────────────────────────────────
+// â”€â”€ Complaints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/complaints',
@@ -444,7 +448,7 @@ const createComplaintSchema = z.object({
 
 router.post(
   '/complaints',
-  validate(createComplaintSchema),
+  validateBody(createComplaintSchema),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createComplaintSchema>;
 
@@ -473,7 +477,7 @@ router.post(
   }),
 );
 
-// ── Notifications ─────────────────────────────────────────────────────────────
+// â”€â”€ Notifications â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 router.get(
   '/notifications',

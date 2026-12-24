@@ -14,9 +14,17 @@ export function createApp() {
 
   // Security
   app.use(helmet());
+  const allowedOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim());
   app.use(
     cors({
-      origin: env.CORS_ORIGINS.split(','),
+      origin: (origin, cb) => {
+        // Allow requests with no origin (mobile apps, curl) and all localhost in dev
+        if (!origin || /^http:\/\/localhost(:\d+)?$/.test(origin)) {
+          return cb(null, true);
+        }
+        if (allowedOrigins.includes(origin)) return cb(null, true);
+        cb(new Error(`CORS: origin ${origin} not allowed`));
+      },
       credentials: true,
     }),
   );

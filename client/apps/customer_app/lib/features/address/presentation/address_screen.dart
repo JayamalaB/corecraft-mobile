@@ -1,14 +1,441 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:design_system/design_system.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-class AddressScreen extends StatelessWidget {
-  const AddressScreen({super.key});
+import '../../../data/models/catalogue_model.dart';
+import '../../../data/models/customer_model.dart';
+import '../../../data/repositories/booking_repository.dart';
+import '../../../data/repositories/customer_repository.dart';
+import '../../payment/presentation/payment_screen.dart';
+
+class AddressScreen extends StatefulWidget {
+  const AddressScreen({super.key, required this.service});
+  final ServiceModel service;
+
+  @override
+  State<AddressScreen> createState() => _AddressScreenState();
+}
+
+class _AddressScreenState extends State<AddressScreen> {
+  List<AddressModel> _addresses = [];
+  AddressModel? _selected;
+  bool _loadingAddresses = true;
+  bool _showForm = false;
+  DateTime? _scheduledAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAddresses();
+  }
+
+  Future<void> _loadAddresses() async {
+    final res = await context.read<CustomerRepository>().getAddresses();
+    res.fold(
+      (_) => setState(() => _loadingAddresses = false),
+      (list) => setState(() {
+        _addresses = list;
+        _selected = list.where((a) => a.isDefault).firstOrNull ?? list.firstOrNull;
+        _loadingAddresses = false;
+      }),
+    );
+  }
+
+  Future<void> _pickDateTime() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().add(const Duration(days: 1)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 90)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _scheduledAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    });
+  }
+
+  Future<void> _book() async {
+    if (_selected == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select an address')),
+      );
+      return;
+    }
+    if (_scheduledAt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a date and time')),
+      );
+      return;
+    }
+    final repo = context.read<BookingRepository>();
+    final result = await repo.createBooking(
+      serviceId: widget.service.id,
+      scheduledAt: _scheduledAt!.toUtc().toIso8601String(),
+      addressText: _selected!.displayText,
+      city: _selected!.city ?? '',
+    );
+    if (!mounted) return;
+    result.fold(
+      (f) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+      ),
+      (booking) => Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(builder: (_) => PaymentScreen(bookingId: booking.id)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Address')),
-      body: const Center(child: Text('Address', style: TextStyle(fontSize: 24))),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        leading: BackButton(color: Colors.white),
+        title: const Text('Confirm booking', style: TextStyle(color: Colors.white)),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: _loadingAddresses
+                ? const LoadingView()
+                : ListView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    children: [
+                      // Service summary
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.build_outlined,
+                                color: AppColors.accent),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(widget.service.name,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Date & time
+                      const _SectionHeader('Date & time'),
+                      const SizedBox(height: AppSpacing.sm),
+                      GestureDetector(
+                        onTap: _pickDateTime,
+                        child: Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusMd),
+                            border: Border.all(
+                                color: _scheduledAt != null
+                                    ? AppColors.secondary
+                                    : AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.event_outlined,
+                                  color: AppColors.secondary),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                _scheduledAt != null
+                                    ? _fmtDateTime(_scheduledAt!)
+                                    : 'Select date & time',
+                                style: TextStyle(
+                                    color: _scheduledAt != null
+                                        ? AppColors.primary
+                                        : AppColors.textHint,
+                                    fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Address
+                      const _SectionHeader('Service address'),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (_addresses.isEmpty)
+                        const Text('No saved addresses. Add one below.',
+                            style: TextStyle(color: AppColors.textSecondary))
+                      else
+                        ..._addresses.map((a) => _AddressTile(
+                              address: a,
+                              selected: _selected?.id == a.id,
+                              onTap: () => setState(() => _selected = a),
+                            )),
+                      const SizedBox(height: AppSpacing.sm),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.add_location_alt_outlined),
+                        label: const Text('Add new address'),
+                        onPressed: () => setState(() => _showForm = !_showForm),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.secondary,
+                          side: const BorderSide(color: AppColors.secondary),
+                          shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusMd)),
+                        ),
+                      ),
+                      if (_showForm) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _AddAddressForm(onSaved: (a) {
+                          setState(() {
+                            _addresses.add(a);
+                            _selected = a;
+                            _showForm = false;
+                          });
+                        }),
+                      ],
+                      const SizedBox(height: AppSpacing.xl),
+                    ],
+                  ),
+          ),
+          Container(
+            color: AppColors.surface,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: AppButton(label: 'Confirm & book', onPressed: _book),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _fmtDateTime(DateTime dt) {
+    final months = ['Jan','Feb','Mar','Apr','May','Jun',
+                    'Jul','Aug','Sep','Oct','Nov','Dec'];
+    final h = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+    final m = dt.minute.toString().padLeft(2, '0');
+    final ap = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year}, $h:$m $ap';
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(text,
+        style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            color: AppColors.textPrimary));
+  }
+}
+
+class _AddressTile extends StatelessWidget {
+  const _AddressTile(
+      {required this.address, required this.selected, required this.onTap});
+  final AddressModel address;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(
+              color: selected ? AppColors.secondary : AppColors.border,
+              width: selected ? 2 : 1),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              color: selected ? AppColors.secondary : AppColors.textHint,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(address.label,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary)),
+                      if (address.isDefault) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.successTint,
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusCircle),
+                          ),
+                          child: const Text('Default',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.success,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(address.displayText,
+                      style: const TextStyle(
+                          color: AppColors.textSecondary, fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
+class _AddAddressForm extends StatefulWidget {
+  const _AddAddressForm({required this.onSaved});
+  final void Function(AddressModel) onSaved;
+
+  @override
+  State<_AddAddressForm> createState() => _AddAddressFormState();
+}
+
+class _AddAddressFormState extends State<_AddAddressForm> {
+  final _formKey = GlobalKey<FormState>();
+  final _line1Ctrl = TextEditingController();
+  final _landmarkCtrl = TextEditingController();
+  final _areaCtrl = TextEditingController();
+  final _cityCtrl = TextEditingController();
+  final _pincodeCtrl = TextEditingController();
+  String _label = 'Home';
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _line1Ctrl.dispose();
+    _landmarkCtrl.dispose();
+    _areaCtrl.dispose();
+    _cityCtrl.dispose();
+    _pincodeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final draft = AddressModel(
+      id: '',
+      label: _label,
+      line1: _line1Ctrl.text.trim(),
+      landmark: _landmarkCtrl.text.trim().isEmpty ? null : _landmarkCtrl.text.trim(),
+      area: _areaCtrl.text.trim().isEmpty ? null : _areaCtrl.text.trim(),
+      city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
+      pincode: _pincodeCtrl.text.trim().isEmpty ? null : _pincodeCtrl.text.trim(),
+    );
+    final repo = context.read<CustomerRepository>();
+    final result = await repo.addAddress(draft);
+    setState(() => _saving = false);
+    if (!mounted) return;
+    result.fold(
+      (f) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+      ),
+      (saved) => widget.onSaved(saved),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Label chips
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: ['Home', 'Work', 'Shop', 'Office', 'Other'].map((l) {
+              final sel = l == _label;
+              return ChoiceChip(
+                label: Text(l),
+                selected: sel,
+                onSelected: (_) => setState(() => _label = l),
+                selectedColor: AppColors.secondary,
+                labelStyle: TextStyle(
+                    color: sel ? Colors.white : AppColors.textPrimary),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _field(_line1Ctrl, 'Address line 1 *', required: true),
+          const SizedBox(height: AppSpacing.sm),
+          _field(_landmarkCtrl, 'Landmark (optional)'),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(child: _field(_areaCtrl, 'Area')),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: _field(_cityCtrl, 'City')),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _field(_pincodeCtrl, 'Pincode',
+              inputType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(6)]),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(label: 'Save address', isLoading: _saving, onPressed: _save),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(
+    TextEditingController ctrl,
+    String hint, {
+    bool required = false,
+    TextInputType inputType = TextInputType.text,
+    List<TextInputFormatter> inputFormatters = const [],
+  }) {
+    return TextFormField(
+      controller: ctrl,
+      keyboardType: inputType,
+      inputFormatters: inputFormatters,
+      decoration: InputDecoration(
+        hintText: hint,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderSide: const BorderSide(color: AppColors.secondary, width: 2),
+        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 12),
+      ),
+      validator: required
+          ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
+          : null,
+    );
+  }
+}

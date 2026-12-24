@@ -1,18 +1,26 @@
+import 'package:auth/auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/address/presentation/address_screen.dart';
+import '../features/bookings/cubit/bookings_cubit.dart';
+import '../features/bookings/presentation/booking_detail_screen.dart';
 import '../features/bookings/presentation/bookings_screen.dart';
 import '../features/catalogue/presentation/catalogue_screen.dart';
+import '../features/catalogue/presentation/category_services_screen.dart';
+import '../features/catalogue/presentation/service_detail_screen.dart';
+import '../features/home/cubit/home_cubit.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/payment/presentation/payment_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/profile/presentation/profile_setup_screen.dart';
+import '../features/profile/presentation/saved_addresses_screen.dart';
 import '../features/quotation/presentation/quotation_screen.dart';
 import '../features/review/presentation/review_screen.dart';
-import '../features/service_request/presentation/service_request_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
 import '../features/support/presentation/support_screen.dart';
+import 'di.dart';
 
 final GoRouter customerRouter = GoRouter(
   initialLocation: '/splash',
@@ -26,28 +34,63 @@ final GoRouter customerRouter = GoRouter(
       builder: (_, __) => const OnboardingScreen(),
     ),
     GoRoute(
+      path: '/profile/setup',
+      builder: (_, __) => const ProfileSetupScreen(),
+    ),
+    GoRoute(
+      path: '/profile/addresses',
+      builder: (_, __) => const SavedAddressesScreen(),
+    ),
+    GoRoute(
+      path: '/auth/phone',
+      builder: (_, __) => const PhoneScreen(),
+    ),
+    GoRoute(
+      path: '/auth/otp',
+      builder: (context, state) {
+        final sentState = state.extra as AuthOtpSent;
+        return OtpScreen(sentState: sentState);
+      },
+    ),
+    GoRoute(
       path: '/catalogue',
       builder: (_, __) => const CatalogueScreen(),
     ),
     GoRoute(
-      path: '/service-request',
-      builder: (_, __) => const ServiceRequestScreen(),
+      path: '/category/:id',
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        final name = state.extra as String? ?? 'Services';
+        return CategoryServicesScreen(categoryId: id, categoryName: name);
+      },
     ),
     GoRoute(
-      path: '/address',
-      builder: (_, __) => const AddressScreen(),
+      path: '/service/:id',
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        return ServiceDetailScreen(serviceId: id);
+      },
     ),
     GoRoute(
-      path: '/quotation',
-      builder: (_, __) => const QuotationScreen(),
+      path: '/quotation/:id',
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        return QuotationScreen(enquiryId: id);
+      },
     ),
     GoRoute(
-      path: '/payment',
-      builder: (_, __) => const PaymentScreen(),
+      path: '/payment/:id',
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        return PaymentScreen(bookingId: id);
+      },
     ),
     GoRoute(
-      path: '/review',
-      builder: (_, __) => const ReviewScreen(),
+      path: '/review/:id',
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        return ReviewScreen(bookingId: id);
+      },
     ),
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => _CustomerShell(shell: shell),
@@ -56,7 +99,10 @@ final GoRouter customerRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/home',
-              builder: (_, __) => const HomeScreen(),
+              builder: (_, __) => BlocProvider(
+                create: (_) => getIt<HomeCubit>(),
+                child: const HomeScreen(),
+              ),
             ),
           ],
         ),
@@ -64,7 +110,17 @@ final GoRouter customerRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/bookings',
-              builder: (_, __) => const BookingsScreen(),
+              builder: (_, __) => BlocProvider(
+                create: (_) => getIt<BookingsCubit>(),
+                child: const BookingsScreen(),
+              ),
+            ),
+            GoRoute(
+              path: '/bookings/:id',
+              builder: (_, state) {
+                final id = state.pathParameters['id']!;
+                return BookingDetailScreen(bookingId: id);
+              },
             ),
           ],
         ),

@@ -3,30 +3,37 @@ import '../../domain/entities/auth_entity.dart';
 class AuthResponseModel {
   const AuthResponseModel({
     required this.accessToken,
-    required this.refreshToken,
     required this.userId,
-    required this.phoneNumber,
+    required this.phone,
     this.name,
+    this.email,
+    this.isNewCustomer = false,
   });
 
   final String accessToken;
-  final String refreshToken;
   final String userId;
-  final String phoneNumber;
+  final String phone;
   final String? name;
+  final String? email;
+  final bool isNewCustomer;
 
-  factory AuthResponseModel.fromJson(Map<String, dynamic> json) =>
-      AuthResponseModel(
-        accessToken: json['accessToken'] as String,
-        refreshToken: json['refreshToken'] as String,
-        userId: json['userId'] as String,
-        phoneNumber: json['phoneNumber'] as String,
-        name: json['name'] as String?,
-      );
+  factory AuthResponseModel.fromJson(Map<String, dynamic> json) {
+    final customer = json['customer'] as Map<String, dynamic>;
+    return AuthResponseModel(
+      accessToken: json['accessToken'] as String,
+      userId: customer['_id'] as String,
+      phone: customer['phone'] as String,
+      name: customer['name'] as String?,
+      email: customer['email'] as String?,
+      isNewCustomer: json['isNewCustomer'] as bool? ?? false,
+    );
+  }
 
   AuthUser toEntity() => AuthUser(
         userId: userId,
-        phoneNumber: phoneNumber,
+        phoneNumber: phone,
         name: name,
+        email: email,
+        isNewCustomer: isNewCustomer,
       );
 }

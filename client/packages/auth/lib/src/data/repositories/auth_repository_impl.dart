@@ -18,8 +18,8 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Either<Failure, void>> requestOtp(String phoneNumber) async {
     try {
       await _dio.post<void>(
-        '/auth/otp/request',
-        data: {'phoneNumber': phoneNumber},
+        '/auth/otp/send',
+        data: {'phone': phoneNumber},
       );
       return const Right(null);
     } on DioException catch (e) {
@@ -35,11 +35,10 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/auth/otp/verify',
-        data: {'phoneNumber': phoneNumber, 'otp': otp},
+        data: {'phone': phoneNumber, 'otp': otp},
       );
       final model = AuthResponseModel.fromJson(response.data!);
       await _storage.saveAccessToken(model.accessToken);
-      await _storage.saveRefreshToken(model.refreshToken);
       return Right(model.toEntity());
     } on DioException catch (e) {
       return ApiClient.handleError(e);
@@ -57,10 +56,20 @@ class AuthRepositoryImpl implements AuthRepository {
     final token = await _storage.getAccessToken();
     if (token == null) return const Right(null);
     try {
-      final response = await _dio.get<Map<String, dynamic>>('/auth/me');
-      final model = AuthResponseModel.fromJson(response.data!);
-      return Right(model.toEntity());
+      final response = await _dio.get<Map<String, dynamic>>('/customer/me');
+      final data = response.data?['data'] as Map<String, dynamic>?;
+      if (data == null) return const Right(null);
+      return Right(AuthUser(
+        userId: data['_id'] as String,
+        phoneNumber: data['phone'] as String,
+        name: data['name'] as String?,
+        email: data['email'] as String?,
+      ));
     } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await _storage.clearTokens();
+        return const Right(null);
+      }
       return ApiClient.handleError(e);
     }
   }
