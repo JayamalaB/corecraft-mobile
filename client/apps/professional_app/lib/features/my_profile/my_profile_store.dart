@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../shared/friendly_error.dart';
+import '../../shared/offline_cache.dart';
 import '../profile_ratings/data/profile_demo_data.dart' show Review;
 
 /// The logged-in professional as stored in the database (created in the admin panel).
@@ -26,6 +28,7 @@ class MyProfile {
     this.skills = const [],
     this.skillIdCount = 0,
     this.documentCount = 0,
+    this.documents = const [],
   });
 
   factory MyProfile.fromJson(Map<String, dynamic> json) {
@@ -65,6 +68,10 @@ class MyProfile {
       skills: skills.names,
       skillIdCount: skills.ids,
       documentCount: (json['documents'] as List?)?.length ?? 0,
+      documents: [
+        for (final d in (json['documents'] as List? ?? const []).whereType<Map<String, dynamic>>())
+          ProfileDocument.fromJson(d),
+      ],
     );
   }
 
@@ -137,6 +144,13 @@ class MyProfile {
   final int skillIdCount;
   final int documentCount;
 
+  /// KYC documents as the CoreCraft team recorded them (numbers come masked from the server).
+  final List<ProfileDocument> documents;
+
+  /// May this partner work (go online, start jobs)? The admin team's guide: only `active`
+  /// partners get jobs. A missing status is not treated as blocked.
+  bool get canWork => status == null || status == 'active';
+
   /// "Mon – Sat · 09:00 – 18:00", or null when nothing is set.
   String? get workingSummary {
     final days = workingDays.isEmpty
@@ -168,6 +182,7 @@ class MyProfile {
         skills: skills,
         skillIdCount: skillIdCount,
         documentCount: documentCount,
+        documents: documents,
       );
 
   /// "Murugan S" → "MS"
@@ -176,6 +191,61 @@ class MyProfile {
 }
 
 enum MyProfileState { idle, loading, loaded, notRegistered, error }
+
+/// Review state of one KYC document (admin panel: pending / approved / rejected).
+enum DocumentStatus { pending, approved, rejected }
+
+/// One KYC document from the partner's record: { docType, number, fileUrl, status }.
+class ProfileDocument {
+  const ProfileDocument({required this.type, this.number, this.status = DocumentStatus.pending});
+
+  factory ProfileDocument.fromJson(Map<String, dynamic> json) => ProfileDocument(
+        type: (json['docType'] as String? ?? '').trim(),
+        number: json['number'] as String?,
+        status: switch ((json['status'] as String? ?? '').toLowerCase()) {
+          'approved' || 'verified' => DocumentStatus.approved,
+          'rejected' => DocumentStatus.rejected,
+          _ => DocumentStatus.pending,
+        },
+      );
+
+  /// As stored, e.g. "aadhaar", "pan".
+  final String type;
+
+  /// Masked by the server, e.g. "••••9012".
+  final String? number;
+  final DocumentStatus status;
+
+  static const _names = {
+    // The two types the admin panel uses today (checked in Compass, 24 Dec).
+    'id_proof': 'Other ID proof', // same words as the admin panel
+    'address_proof': 'Address proof',
+    'aadhaar': 'Aadhaar card',
+    'aadhar': 'Aadhaar card',
+    'pan': 'PAN card',
+    'photo': 'Profile photo',
+    'driving_license': 'Driving licence',
+    'driving_licence': 'Driving licence',
+    'voter_id': 'Voter ID',
+    'passport': 'Passport',
+    'skill_certificate': 'Skill certificate',
+    'certificate': 'Certificate',
+    'police_verification': 'Police verification',
+  };
+
+  /// "aadhaar" → "Aadhaar card". Unknown types are tidied up: "gst_cert" → "Gst cert".
+  String get title {
+    final known = _names[type.toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_')];
+    if (known != null) return known;
+    final words = type.replaceAll(RegExp(r'[_-]+'), ' ').trim();
+    if (words.isEmpty) return 'Document';
+    return words[0].toUpperCase() + words.substring(1);
+  }
+}
+
+/// What the partner may do, from their record's status (admin team's guide: pending →
+/// active, or rejected / suspended). Only [open] and [suspended] can use the app's tabs.
+enum AccountAccess { checking, open, suspended, underReview, rejected, notRegistered }
 
 /// Reviews customers gave the partner (GET /professional/profile/ratings).
 /// Only reviews the CoreCraft team made visible are included.
@@ -218,6 +288,23 @@ class MyProfileStore extends ChangeNotifier {
   MyProfile? profile;
   String? errorMessage;
 
+  /// Set when the phone is offline and the profile shown is the saved copy from this time.
+  DateTime? savedAt;
+
+  /// Whether the partner may use the app. If loading failed (e.g. offline) the app stays
+  /// open: the server still refuses anything a partner isn't allowed to do.
+  AccountAccess get access => switch (state) {
+        MyProfileState.idle || MyProfileState.loading => AccountAccess.checking,
+        MyProfileState.error => AccountAccess.open,
+        MyProfileState.notRegistered => AccountAccess.notRegistered,
+        MyProfileState.loaded => switch (profile?.status) {
+            'pending' => AccountAccess.underReview,
+            'rejected' => AccountAccess.rejected,
+            'suspended' => AccountAccess.suspended,
+            _ => AccountAccess.open,
+          },
+      };
+
   /// Real reviews; null until loaded (or if they could not be loaded).
   ProfileRatings? ratings;
 
@@ -231,12 +318,13 @@ class MyProfileStore extends ChangeNotifier {
       final data = res.data?['data'] as Map<String, dynamic>?;
       final json = data?['profile'] as Map<String, dynamic>?;
       profile = json == null ? null : MyProfile.fromJson(json);
+      savedAt = OfflineCache.savedAt(res);
       state = profile == null ? MyProfileState.notRegistered : MyProfileState.loaded;
       errorMessage = null;
       if (profile != null) await _loadRatings();
     } on DioException catch (e) {
       state = MyProfileState.error;
-      errorMessage = e.message ?? 'Could not load your profile';
+      errorMessage = friendlyError(e, 'Could not load your profile. Please try again.');
     }
     notifyListeners();
   }
@@ -270,7 +358,7 @@ class MyProfileStore extends ChangeNotifier {
         data: {'isAvailable': isAvailable, 'workingDays': workingDays, 'workingFrom': workingFrom, 'workingTo': workingTo},
       );
     } on DioException catch (e) {
-      error = _messageOf(e, 'Could not save your availability. Check your internet and try again.');
+      error = _messageOf(e, 'Could not save your availability. Please try again.');
     }
     savingAvailability = false;
     if (error == null) {
@@ -281,13 +369,8 @@ class MyProfileStore extends ChangeNotifier {
     return error;
   }
 
-  /// The server's error text ({ "error": { "message": ... } }), or [fallback].
-  static String _messageOf(DioException e, String fallback) {
-    final body = e.response?.data;
-    final errorJson = body is Map ? body['error'] : null;
-    final message = errorJson is Map ? errorJson['message'] : null;
-    return message is String ? message : fallback;
-  }
+  /// The server's error text, the no-internet text, or [fallback] (never Dio's own text).
+  static String _messageOf(DioException e, String fallback) => friendlyError(e, fallback);
 
   /// True while the Online/Offline switch is being saved.
   bool savingAvailability = false;
@@ -305,7 +388,7 @@ class MyProfileStore extends ChangeNotifier {
       await _dio.put<Map<String, dynamic>>('/professional/availability', data: {'isAvailable': value});
     } on DioException catch (e) {
       profile = before;
-      error = _messageOf(e, 'Could not change your status. Check your internet and try again.');
+      error = _messageOf(e, 'Could not change your status. Please try again.');
     }
     savingAvailability = false;
     notifyListeners();
@@ -318,6 +401,7 @@ class MyProfileStore extends ChangeNotifier {
     profile = null;
     ratings = null;
     errorMessage = null;
+    savedAt = null;
     notifyListeners();
   }
 }

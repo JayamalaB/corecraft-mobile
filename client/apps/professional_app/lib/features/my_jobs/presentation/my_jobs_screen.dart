@@ -5,45 +5,113 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../../shared/widgets/saved_data_banner.dart';
+import '../../enquiries/enquiries_tab.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
 import '../../jobs/presentation/job_format.dart';
 
-/// Jobs tab (mock page 9): Upcoming, Ongoing and Completed jobs.
-class MyJobsScreen extends StatelessWidget {
+/// True when [job] matches the search text: service, customer, booking code, area or
+/// address (TL team's UI/UX guide: "Search and filters: find anything").
+bool jobMatches(Job job, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return true;
+  return [job.title, job.customerName, job.id, job.area, job.address].any((text) => text.toLowerCase().contains(q));
+}
+
+/// Jobs tab (mock page 9): Upcoming, Ongoing and Completed jobs, and customer Enquiries.
+/// `/my-jobs?tab=enquiries` opens straight on Enquiries (Home's quick action).
+class MyJobsScreen extends StatefulWidget {
   const MyJobsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final store = getIt<JobsStore>();
+  State<MyJobsScreen> createState() => _MyJobsScreenState();
+}
+
+class _MyJobsScreenState extends State<MyJobsScreen> {
+  final JobsStore _store = getIt<JobsStore>();
+  final TextEditingController _search = TextEditingController();
+  bool _searchOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
     // Load once, after this frame (never notify listeners in the middle of a build).
-    if (store.state == JobsLoadState.idle) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => store.load());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_store.state == JobsLoadState.idle) _store.load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() => setState(() {
+        _searchOpen = !_searchOpen;
+        if (!_searchOpen) _search.clear();
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final openTab = GoRouterState.of(context).uri.queryParameters['tab'];
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([_store, _search]),
       builder: (context, _) {
-        final upcoming = store.upcoming;
-        final ongoing = store.ongoing;
-        final completed = store.completed;
+        List<Job> filter(List<Job> jobs) => jobs.where((j) => jobMatches(j, _search.text)).toList();
+        final upcoming = filter(_store.upcoming);
+        final ongoing = filter(_store.ongoing);
+        final completed = filter(_store.completed);
+        final error = _store.state == JobsLoadState.error ? _store.errorMessage : null;
+        final searching = _search.text.trim().isNotEmpty;
+        final savedAt = _store.savedAt;
         return DefaultTabController(
-          // Open on Ongoing when a job is running, so it is one tap away.
-          initialIndex: ongoing.isNotEmpty && upcoming.isEmpty ? 1 : 0,
-          length: 3,
+          // A new key when Home asks for a tab, so the tabs open there.
+          key: ValueKey(openTab),
+          // Enquiries when asked; else Ongoing when a job is running, so it is one tap away.
+          initialIndex: openTab == 'enquiries' ? 3 : (_store.ongoing.isNotEmpty && _store.upcoming.isEmpty ? 1 : 0),
+          length: 4,
           child: Scaffold(
             body: Column(
               children: [
                 Container(
                   color: AppColors.secondary,
-                  padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + AppSpacing.md),
+                  padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + AppSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          'My jobs',
-                          style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white),
+                        padding: const EdgeInsets.only(left: 20, right: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _searchOpen
+                                  ? TextField(
+                                      controller: _search,
+                                      autofocus: true,
+                                      style: GoogleFonts.inter(fontSize: 16, color: Colors.white),
+                                      cursorColor: Colors.white,
+                                      decoration: InputDecoration(
+                                        hintText: 'Search customer, service or BK code',
+                                        hintStyle: GoogleFonts.inter(fontSize: 15, color: Colors.white.withValues(alpha: 0.7)),
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        filled: false,
+                                      ),
+                                    )
+                                  : Text(
+                                      'My jobs',
+                                      style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white),
+                                    ),
+                            ),
+                            IconButton(
+                              tooltip: _searchOpen ? 'Close search' : 'Search jobs',
+                              onPressed: _toggleSearch,
+                              icon: Icon(_searchOpen ? Icons.close : Icons.search, color: Colors.white),
+                            ),
+                          ],
                         ),
                       ),
                       TabBar(
@@ -62,12 +130,18 @@ class MyJobsScreen extends StatelessWidget {
                         tabs: [
                           Tab(text: 'Upcoming (${upcoming.length})'),
                           Tab(text: 'Ongoing (${ongoing.length})'),
-                          const Tab(text: 'Completed'),
+                          Tab(text: searching ? 'Completed (${completed.length})' : 'Completed'),
+                          const Tab(text: 'Enquiries'),
                         ],
                       ),
                     ],
                   ),
                 ),
+                if (savedAt != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: SavedDataBanner(savedAt: savedAt, onRetry: () => _store.load(force: true)),
+                  ),
                 Expanded(
                   child: TabBarView(
                     children: [
@@ -76,17 +150,27 @@ class MyJobsScreen extends StatelessWidget {
                         emptyTitle: 'No upcoming jobs',
                         emptyMessage: 'Jobs you accept will show up here.',
                         footer: const _StatusTip(),
+                        error: error,
+                        onRetry: () => _store.load(force: true),
+                        searching: searching,
                       ),
                       _JobList(
                         jobs: ongoing,
                         emptyTitle: 'Nothing in progress',
                         emptyMessage: 'Start a trip from an upcoming job.',
+                        error: error,
+                        onRetry: () => _store.load(force: true),
+                        searching: searching,
                       ),
                       _JobList(
                         jobs: completed,
                         emptyTitle: 'No completed jobs yet',
                         emptyMessage: 'Finished jobs and their payouts appear here.',
+                        error: error,
+                        onRetry: () => _store.load(force: true),
+                        searching: searching,
                       ),
+                      const EnquiriesTab(),
                     ],
                   ),
                 ),
@@ -100,15 +184,40 @@ class MyJobsScreen extends StatelessWidget {
 }
 
 class _JobList extends StatelessWidget {
-  const _JobList({required this.jobs, required this.emptyTitle, required this.emptyMessage, this.footer});
+  const _JobList({
+    required this.jobs,
+    required this.emptyTitle,
+    required this.emptyMessage,
+    this.footer,
+    this.error,
+    this.onRetry,
+    this.searching = false,
+  });
 
   final List<Job> jobs;
   final String emptyTitle;
   final String emptyMessage;
   final Widget? footer;
 
+  /// Set when the jobs could not be loaded (and nothing is saved on the phone).
+  final String? error;
+  final VoidCallback? onRetry;
+  final bool searching;
+
   @override
   Widget build(BuildContext context) {
+    if (jobs.isEmpty && error != null) {
+      return EmptyView(
+        icon: Icons.cloud_off_outlined,
+        title: "Couldn't load your jobs",
+        message: error,
+        actionLabel: 'Try again',
+        action: onRetry,
+      );
+    }
+    if (jobs.isEmpty && searching) {
+      return const EmptyView(title: 'No matching jobs', message: 'Try a customer name, service or booking code.', icon: Icons.search_off);
+    }
     if (jobs.isEmpty) {
       return EmptyView(title: emptyTitle, message: emptyMessage, icon: Icons.work_outline);
     }

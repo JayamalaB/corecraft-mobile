@@ -1,13 +1,12 @@
-﻿import 'package:auth/auth.dart';
-import 'package:design_system/design_system.dart';
+﻿import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
-import '../../jobs/domain/jobs_store.dart';
+import '../../account/account_gate.dart';
+import '../../help/help_sheet.dart';
 import '../../my_profile/my_profile_store.dart';
 import '../data/profile_demo_data.dart';
 
@@ -17,13 +16,23 @@ class ProfileRatingsScreen extends StatelessWidget {
 
   /// Name, verification and rating from the real database (GET /professional/me), and the
   /// star breakdown and reviews from GET /professional/profile/ratings (visible ones only).
-  /// Demo data is shown only before the real profile has loaded.
+  /// Until the real profile has loaded (or if it can't load) an empty placeholder is shown,
+  /// never demo data.
   static PartnerProfile _merge(MyProfile? me, ProfileRatings? ratings) {
-    const demo = demoProfile;
-    if (me == null) return demo;
+    if (me == null) {
+      return const PartnerProfile(
+        name: 'Partner',
+        isVerified: false,
+        rating: 0,
+        reviewCount: 0,
+        starCounts: [0, 0, 0, 0, 0],
+        recentReviews: [],
+        hasUnreadNotifications: false,
+      );
+    }
     return PartnerProfile(
       name: me.name,
-      isVerified: me.status == null ? demo.isVerified : (me.status == 'active' || me.status == 'verified'),
+      isVerified: me.status == 'active' || me.status == 'verified',
       // The admin panel's own rating is the official one; reviews give the breakdown.
       rating: me.rating ?? ratings?.average ?? 0,
       reviewCount: me.ratingCount ?? ratings?.count ?? 0,
@@ -50,10 +59,7 @@ class ProfileRatingsScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    context.read<AuthBloc>().add(const AuthLogout());
-    getIt<MyProfileStore>().clear();
-    getIt<JobsStore>().clear();
-    context.go('/login');
+    signOut(context);
   }
 
   @override
@@ -104,11 +110,20 @@ class ProfileRatingsScreen extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      _MenuRow(label: 'Skills and service area', onTap: () => context.push('/skills-area?from=profile')),
+                      _MenuRow(
+                        label: me != null ? 'My skills and area' : 'Skills and service area',
+                        onTap: () => context.push('/skills-area?from=profile'),
+                      ),
                       const Divider(height: 1),
                       _MenuRow(label: 'Availability', onTap: () => context.push('/availability?from=profile')),
                       const Divider(height: 1),
-                      _MenuRow(label: 'Documents and bank account', onTap: () => context.push('/kyc?from=profile')),
+                      _MenuRow(
+                        // Real records only have documents (no bank account field yet).
+                        label: me != null ? 'My documents' : 'Documents and bank account',
+                        onTap: () => context.push('/kyc?from=profile'),
+                      ),
+                      const Divider(height: 1),
+                      _MenuRow(label: 'Help and support', icon: Icons.support_agent, onTap: () => showHelpSheet(context)),
                       const Divider(height: 1),
                       _MenuRow(
                         label: 'Log out',

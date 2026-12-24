@@ -3,9 +3,12 @@ import 'package:core/core.dart';
 import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
+import '../features/app_status/app_status.dart';
+import '../features/enquiries/enquiries_store.dart';
 import '../features/jobs/domain/jobs_store.dart';
 import '../features/my_profile/my_profile_store.dart';
 import '../features/registration/domain/registration_draft.dart';
+import '../shared/offline_cache.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -21,7 +24,9 @@ Future<void> configureDependencies(AppConfig config) async {
       () => ApiClient.create(
         getIt<AppConfig>(),
         getIt<SecureStorageService>(),
-      ),
+      )
+        // Keeps the last answers of the main screens for when the phone is offline.
+        ..interceptors.add(OfflineCache()),
     )
     ..registerLazySingleton<AuthRepository>(
       () => AuthRepositoryImpl(
@@ -36,5 +41,9 @@ Future<void> configureDependencies(AppConfig config) async {
     // The partner's jobs, shared by Home, Jobs, the job screens and Earnings.
     ..registerLazySingleton<JobsStore>(() => JobsStore(dio: getIt<Dio>()))
     // The logged-in professional from GET /professional/me (real database record).
-    ..registerLazySingleton<MyProfileStore>(() => MyProfileStore(getIt<Dio>()));
+    ..registerLazySingleton<MyProfileStore>(() => MyProfileStore(getIt<Dio>()))
+    // Customer enquiries the partner may quote for (GET /professional/enquiries).
+    ..registerLazySingleton<EnquiriesStore>(() => EnquiriesStore(getIt<Dio>()))
+    // CoreCraft support phone / WhatsApp from the admin panel (settings.app), for Help.
+    ..registerLazySingleton<SupportInfo>(() => SupportInfo(getIt<Dio>()));
 }

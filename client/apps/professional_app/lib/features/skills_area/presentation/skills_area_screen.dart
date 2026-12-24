@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../my_profile/my_profile_store.dart';
 import '../../registration/data/registration_demo_data.dart';
 import '../../registration/domain/registration_draft.dart';
 import '../../registration/presentation/widgets/onboarding_scaffold.dart';
@@ -47,6 +48,10 @@ class SkillsAreaScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Opened from Profile with the real record loaded: show the real skills (read only).
+    final me = getIt<MyProfileStore>().profile;
+    if (isEditingFromProfile(context) && me != null) return _MySkillsView(me: me);
+
     final draft = getIt<RegistrationDraft>();
     return ListenableBuilder(
       listenable: draft,
@@ -208,6 +213,69 @@ class _StepperButton extends StatelessWidget {
           dimension: 44,
           child: Icon(icon, color: onTap == null ? AppColors.textHint : AppColors.secondary),
         ),
+      ),
+    );
+  }
+}
+
+/// The partner's real skills, experience and city, as the CoreCraft team set them in the
+/// admin panel. Read only.
+// TODO(profile-edit): let partners change these once the admin team agrees (guide: skills
+// are category ids, set by the team).
+class _MySkillsView extends StatelessWidget {
+  const _MySkillsView({required this.me});
+
+  final MyProfile me;
+
+  @override
+  Widget build(BuildContext context) {
+    final experience = me.experienceYears;
+    return Scaffold(
+      body: Column(
+        children: [
+          StepHeader(
+            title: 'My skills and area',
+            onBack: context.canPop() ? () => context.pop() : null,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              children: [
+                const FieldLabel('Skills'),
+                if (me.skills.isEmpty)
+                  Text(
+                    'No skills added yet.',
+                    style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textSecondary),
+                  )
+                else
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [for (final skill in me.skills) PillTag(label: skill, fontSize: 14)],
+                  ),
+                const SizedBox(height: AppSpacing.lg),
+                if (experience != null) ...[
+                  const FieldLabel('Experience'),
+                  Text(
+                    experience == 1 ? '1 year' : '$experience years',
+                    style: GoogleFonts.inter(fontSize: 15, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                if (me.city != null && me.city!.trim().isNotEmpty) ...[
+                  const FieldLabel('City'),
+                  Text(me.city!, style: GoogleFonts.inter(fontSize: 15, color: AppColors.textPrimary)),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+                Text(
+                  'To change your skills or area, please contact the CoreCraft team.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(fontSize: 13.5, height: 1.45, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

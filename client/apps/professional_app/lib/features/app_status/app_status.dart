@@ -60,14 +60,72 @@ AppBlock? blockFor(
 }
 
 /// Asks the server at start. Any problem (offline, slow server) never blocks the app.
-Future<AppBlock?> checkAppStatus(Dio dio) async {
+/// [onApp] receives the admin panel's settings.app (e.g. to keep the support contact).
+Future<AppBlock?> checkAppStatus(Dio dio, {void Function(Map<String, dynamic>? app)? onApp}) async {
   try {
-    final res = await dio
-        .get<Map<String, dynamic>>('/public/app-config')
-        .timeout(const Duration(seconds: 6));
-    final data = res.data?['data'] as Map<String, dynamic>?;
-    return blockFor(data?['app'] as Map<String, dynamic>?);
+    final app = await _fetchApp(dio);
+    onApp?.call(app);
+    return blockFor(app);
   } on Object {
     return null;
+  }
+}
+
+Future<Map<String, dynamic>?> _fetchApp(Dio dio) async {
+  final res = await dio.get<Map<String, dynamic>>('/public/app-config').timeout(const Duration(seconds: 6));
+  final data = res.data?['data'] as Map<String, dynamic>?;
+  return data?['app'] as Map<String, dynamic>?;
+}
+
+/// CoreCraft support contact, as set in the admin panel (settings.app).
+class SupportContact {
+  const SupportContact({this.phone, this.whatsapp, this.email, this.hours});
+
+  factory SupportContact.fromApp(Map<String, dynamic>? app) {
+    final s = app?['support'] as Map<String, dynamic>? ?? const {};
+    String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    return SupportContact(
+      phone: text(s['phone']),
+      // No separate WhatsApp number set → the support phone is used for WhatsApp too.
+      whatsapp: text(s['whatsapp']) ?? text(s['phone']),
+      email: text(s['email']),
+      hours: text(s['hours']),
+    );
+  }
+
+  final String? phone;
+  final String? whatsapp;
+  final String? email;
+  final String? hours;
+
+  bool get isEmpty => phone == null && whatsapp == null && email == null;
+}
+
+/// Keeps the support contact for the Help buttons (TL guide: "Easy help: Call or WhatsApp
+/// support in one tap"). Filled at start; loaded again when Help opens if it is missing.
+class SupportInfo extends ChangeNotifier {
+  SupportInfo(this._dio);
+
+  final Dio _dio;
+  SupportContact? contact;
+  bool loading = false;
+
+  void setFromApp(Map<String, dynamic>? app) {
+    if (app == null) return;
+    contact = SupportContact.fromApp(app);
+    notifyListeners();
+  }
+
+  Future<void> ensureLoaded() async {
+    if (contact != null || loading) return;
+    loading = true;
+    notifyListeners();
+    try {
+      setFromApp(await _fetchApp(_dio));
+    } on Object {
+      // Offline: the Help sheet says so.
+    }
+    loading = false;
+    notifyListeners();
   }
 }

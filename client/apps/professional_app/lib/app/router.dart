@@ -3,16 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../features/account/account_gate.dart';
 import '../features/availability/presentation/availability_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/earnings/presentation/earnings_screen.dart';
 import '../features/job_execution/presentation/job_execution_screen.dart';
 import '../features/job_request/presentation/job_request_screen.dart';
+import '../features/join/join_screen.dart';
 import '../features/kyc/presentation/kyc_screen.dart';
 import '../features/login/presentation/login_screen.dart';
 import '../features/my_jobs/presentation/my_jobs_screen.dart';
 import '../features/profile_ratings/presentation/profile_ratings_screen.dart';
-import '../features/registration/presentation/registration_screen.dart';
 import '../features/skills_area/presentation/skills_area_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
 
@@ -25,13 +26,16 @@ final GoRouter professionalRouter = GoRouter(
     ),
     GoRoute(
       path: '/login',
-      // LoginScreen decides where to go after login (Dashboard, or Registration when joining).
+      // LoginScreen decides where to go after login (Dashboard, or Join when joining).
       builder: (_, __) => const LoginScreen(),
     ),
     GoRoute(
-      path: '/registration',
-      builder: (_, __) => const RegistrationScreen(),
+      // A new partner joins after the OTP login (2 steps), then waits for approval.
+      path: '/join',
+      builder: (_, __) => const JoinScreen(),
     ),
+    // Old address of the 4-step demo registration.
+    GoRoute(path: '/registration', redirect: (_, __) => '/join'),
     GoRoute(
       path: '/kyc',
       builder: (_, __) => const KycScreen(),
@@ -53,7 +57,8 @@ final GoRouter professionalRouter = GoRouter(
       builder: (_, state) => JobExecutionScreen(jobId: state.pathParameters['id']!),
     ),
     StatefulShellRoute.indexedStack(
-      builder: (context, state, shell) => _ProfessionalShell(shell: shell),
+      // Partners who can't work yet (no record, under review, rejected) see a status screen.
+      builder: (context, state, shell) => AccountGate(child: _ProfessionalShell(shell: shell)),
       branches: [
         StatefulShellBranch(
           routes: [

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/contact_links.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
@@ -275,9 +276,12 @@ class _CustomerCard extends StatelessWidget {
 
   final Job job;
 
-  /// TODO(phase-3): open Google Maps / the dialer with url_launcher. For now show and copy.
+  /// Shows the number or address with a button that opens the dialer / maps, and Copy.
   void _showContact(BuildContext context, {required bool phone}) {
     final value = phone ? job.customerPhone : job.address;
+    // Add the city when the address doesn't name it, so maps finds the right town.
+    final place = job.city.isEmpty || value.toLowerCase().contains(job.city.toLowerCase()) ? value : '$value, ${job.city}';
+    final link = phone ? ContactLinks.call(value) : ContactLinks.directions(place);
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -294,17 +298,37 @@ class _CustomerCard extends StatelessWidget {
                 style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.primary),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(value, style: GoogleFonts.inter(fontSize: 17, color: AppColors.textPrimary)),
-              const SizedBox(height: AppSpacing.md),
-              PartnerButton(
-                label: phone ? 'Copy number' : 'Copy address',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: value));
-                  if (!sheetContext.mounted) return;
-                  Navigator.pop(sheetContext);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
-                },
+              Text(
+                value.isEmpty ? (phone ? 'No phone number on this booking' : 'No address on this booking') : value,
+                style: GoogleFonts.inter(fontSize: 17, color: AppColors.textPrimary),
               ),
+              const SizedBox(height: AppSpacing.md),
+              if (link != null) ...[
+                PartnerButton(
+                  label: phone ? 'Call now' : 'Open in Maps',
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final opened = await ContactLinks.open(link);
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    if (!opened) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(phone ? 'Could not open the dialer' : 'Could not open maps')),
+                      );
+                    }
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (value.isNotEmpty)
+                OutlinedButton(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: value));
+                    if (!sheetContext.mounted) return;
+                    Navigator.pop(sheetContext);
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+                  },
+                  child: Text(phone ? 'Copy number' : 'Copy address'),
+                ),
             ],
           ),
         ),

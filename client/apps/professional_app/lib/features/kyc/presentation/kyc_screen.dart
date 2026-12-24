@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../my_profile/my_profile_store.dart';
 import '../../registration/data/registration_demo_data.dart';
 import '../../registration/domain/registration_draft.dart';
 import '../../registration/presentation/widgets/onboarding_scaffold.dart';
@@ -16,6 +17,10 @@ class KycScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Opened from Profile with the real record loaded: show the real documents (read only).
+    final me = getIt<MyProfileStore>().profile;
+    if (isEditingFromProfile(context) && me != null) return _MyDocumentsView(documents: me.documents);
+
     final draft = getIt<RegistrationDraft>();
     return ListenableBuilder(
       listenable: draft,
@@ -75,6 +80,108 @@ class KycScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The partner's real KYC documents and their review status, as the CoreCraft team
+/// recorded them in the admin panel. Read only.
+// TODO(uploads): add/replace documents via the admin API (POST /api/files) once agreed.
+// TODO(bank): the database has no payout bank/UPI field yet (guide section 7).
+class _MyDocumentsView extends StatelessWidget {
+  const _MyDocumentsView({required this.documents});
+
+  final List<ProfileDocument> documents;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(
+        children: [
+          StepHeader(
+            title: 'My documents',
+            onBack: context.canPop() ? () => context.pop() : null,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              children: [
+                if (documents.isEmpty)
+                  const EmptyView(
+                    icon: Icons.folder_open_outlined,
+                    title: 'No documents yet',
+                    message: 'The CoreCraft team adds your documents after checking them.',
+                  )
+                else
+                  PartnerCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        for (final (index, doc) in documents.indexed) ...[
+                          if (index > 0) const Divider(height: 1),
+                          _DocumentRow(doc: doc),
+                        ],
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'To add or change a document, please contact the CoreCraft team. '
+                  'Uploading from the app is coming soon.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(fontSize: 13.5, height: 1.45, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DocumentRow extends StatelessWidget {
+  const _DocumentRow({required this.doc});
+
+  final ProfileDocument doc;
+
+  @override
+  Widget build(BuildContext context) {
+    const amber = Color(0xFFB45309);
+    final (String label, Color color, Color tint, IconData icon) = switch (doc.status) {
+      DocumentStatus.approved => ('Verified', AppColors.success, AppColors.successTint, Icons.check_circle_outline),
+      DocumentStatus.rejected => ('Not accepted', AppColors.error, AppColors.error.withValues(alpha: 0.1), Icons.error_outline),
+      DocumentStatus.pending => ('Under verification', amber, AppColors.warningTint, Icons.hourglass_top_rounded),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  doc.title,
+                  style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [if (doc.number != null && doc.number!.isNotEmpty) doc.number!, label].join(' · '),
+                  style: GoogleFonts.inter(fontSize: 13.5, color: color),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

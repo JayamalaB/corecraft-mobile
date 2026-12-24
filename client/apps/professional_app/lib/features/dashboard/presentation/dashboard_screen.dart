@@ -7,12 +7,14 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../../shared/widgets/saved_data_banner.dart';
+import '../../enquiries/enquiries_store.dart';
+import '../../help/help_sheet.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
 import '../../jobs/presentation/job_format.dart';
 import '../../jobs/presentation/reject_reason_sheet.dart';
 import '../../my_profile/my_profile_store.dart';
-import '../data/dashboard_demo_data.dart';
 
 /// Home tab (mock page 6): greeting, online switch, stats, new job request, today's schedule.
 class DashboardScreen extends StatefulWidget {
@@ -23,11 +25,10 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // Name and rating come from the real database (GET /professional/me);
-  // the demo values are only shown until it loads.
-  final PartnerSummary _summary = demoPartnerSummary;
+  // Name and rating come from the real database (GET /professional/me).
   final JobsStore _store = getIt<JobsStore>();
   final MyProfileStore _profileStore = getIt<MyProfileStore>();
+  final EnquiriesStore _enquiries = getIt<EnquiriesStore>();
 
   @override
   void initState() {
@@ -36,6 +37,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _profileStore.load();
       _store.load();
+      _enquiries.load(); // for the count on the Enquiries shortcut
     });
   }
 
@@ -44,6 +46,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _setOnline(bool value) async {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _profileStore.setAvailable(value);
+    // Online partners see new enquiries; offline ones only their own quotes.
+    if (error == null) unawaited(getIt<EnquiriesStore>().load(force: true));
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -76,6 +80,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .fold(0, (sum, job) => sum + job.earning);
   }
 
+  /// When the phone is offline and Home shows saved data: the oldest saved time.
+  DateTime? get _savedAt {
+    final times = [_store.savedAt, _profileStore.savedAt].whereType<DateTime>().toList()..sort();
+    return times.isEmpty ? null : times.first;
+  }
+
+  void _reloadAll() {
+    _profileStore.load(force: true);
+    _store.load(force: true);
+    _enquiries.load(force: true);
+  }
+
   String get _greeting {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good morning';
@@ -86,7 +102,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_store, _profileStore]),
+      listenable: Listenable.merge([_store, _profileStore, _enquiries]),
       builder: (context, _) => _build(context),
     );
   }
@@ -95,7 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final request = _store.pendingRequest;
     final todaysJobs = _todaysJobs;
     final me = _profileStore.profile;
-    final name = me?.name ?? (_profileStore.state == MyProfileState.loading ? '…' : _summary.partnerName);
+    final name = me?.name ?? (_profileStore.state == MyProfileState.loading ? '…' : 'Partner');
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -128,8 +144,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         _OnlineSwitch(
                           isOnline: me?.isAvailable ?? false,
-                          // Disabled until the real profile is loaded, and while saving.
-                          onChanged: me == null || _profileStore.savingAvailability ? null : _setOnline,
+                          // Disabled until the real profile is loaded, while saving, and for
+                          // partners who can't work (e.g. suspended).
+                          onChanged: me == null || !me.canWork || _profileStore.savingAvailability ? null : _setOnline,
                         ),
                       ],
                     ),
@@ -137,7 +154,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _StatsCard(
                       jobsToday: todaysJobs.length,
                       earningsThisWeek: _earningsThisWeek,
-                      rating: me?.rating ?? _summary.rating,
+                      rating: me?.rating ?? 0,
                     ),
                   ],
                 ),
@@ -149,14 +166,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_profileStore.state == MyProfileState.notRegistered ||
-                    _profileStore.state == MyProfileState.error) ...[
+                // (Partners with no record, under review or rejected never get here: AccountGate.)
+                if (_savedAt != null) ...[
+                  SavedDataBanner(savedAt: _savedAt!, onRetry: _reloadAll),
+                  const SizedBox(height: AppSpacing.md),
+                ] else if (_profileStore.state == MyProfileState.error || _store.state == JobsLoadState.error) ...[
                   _ProfileNotice(
-                    notRegistered: _profileStore.state == MyProfileState.notRegistered,
-                    onRetry: () => _profileStore.load(force: true),
+                    icon: Icons.cloud_off_outlined,
+                    message: _profileStore.errorMessage ?? _store.errorMessage ?? "Couldn't load your data.",
+                    onRetry: _reloadAll,
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
+                if (_profileStore.access == AccountAccess.suspended) ...[
+                  const _ProfileNotice(
+                    icon: Icons.block,
+                    message: 'Your account is suspended, so no new jobs will be assigned. '
+                        'Please contact the CoreCraft team.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                _QuickActions(
+                  newEnquiries: _enquiries.canQuote ? _enquiries.newEnquiries.length : 0,
+                  onEnquiries: () => context.go('/my-jobs?tab=enquiries'),
+                  onDocuments: () => context.push('/kyc?from=profile'),
+                  onAvailability: () => context.push('/availability?from=profile'),
+                  onHelp: () => showHelpSheet(context),
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 if (request != null) ...[
                   _JobRequestCard(
                     // Keyed by id so a new offer gets a fresh countdown.
@@ -446,10 +483,13 @@ class _ScheduleTile extends StatelessWidget {
 
 /// Shown when GET /professional/me finds no record for this number, or fails.
 class _ProfileNotice extends StatelessWidget {
-  const _ProfileNotice({required this.notRegistered, required this.onRetry});
+  const _ProfileNotice({required this.icon, required this.message, this.onRetry});
 
-  final bool notRegistered;
-  final VoidCallback onRetry;
+  final IconData icon;
+  final String message;
+
+  /// Shows a Retry button when given.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -461,19 +501,84 @@ class _ProfileNotice extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(notRegistered ? Icons.person_search_outlined : Icons.cloud_off_outlined, color: const Color(0xFFB45309)),
+          Icon(icon, color: const Color(0xFFB45309)),
           const SizedBox(width: AppSpacing.sm + 4),
           Expanded(
             child: Text(
-              notRegistered
-                  ? 'No partner profile is linked to this number yet. Ask the CoreCraft team to add you, or join as a new partner.'
-                  : "Couldn't load your profile from the server.",
+              message,
               style: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF8A4B00)),
             ),
           ),
-          if (!notRegistered) TextButton(onPressed: onRetry, child: const Text('Retry')),
+          if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),
+    );
+  }
+}
+
+/// Shortcuts for the most-used tasks (TL team's UI/UX guide: "Quick actions on home").
+/// Only things the bottom bar doesn't already open in one tap (so no Earnings here).
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({
+    required this.newEnquiries,
+    required this.onEnquiries,
+    required this.onDocuments,
+    required this.onAvailability,
+    required this.onHelp,
+  });
+
+  final int newEnquiries;
+  final VoidCallback onEnquiries;
+  final VoidCallback onDocuments;
+  final VoidCallback onAvailability;
+  final VoidCallback onHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget action(IconData icon, String label, VoidCallback onTap, {int badge = 0}) => Expanded(
+          child: Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              onTap: onTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                ),
+                child: Column(
+                  children: [
+                    Badge(
+                      isLabelVisible: badge > 0,
+                      label: Text('$badge'),
+                      backgroundColor: AppColors.accent,
+                      child: Icon(icon, color: AppColors.secondary, size: 26),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        action(Icons.request_quote_outlined, 'Enquiries', onEnquiries, badge: newEnquiries),
+        const SizedBox(width: AppSpacing.sm),
+        action(Icons.schedule, 'Work hours', onAvailability),
+        const SizedBox(width: AppSpacing.sm),
+        action(Icons.description_outlined, 'Documents', onDocuments),
+        const SizedBox(width: AppSpacing.sm),
+        action(Icons.support_agent, 'Help', onHelp),
+      ],
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../shared/offline_cache.dart';
 import '../../../shared/widgets/partner_ui.dart';
 
 /// Partner login (mock page 1) with the OTP step in the same style.
@@ -101,9 +102,13 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       _startResendCountdown();
     } else if (state is AuthAuthenticated) {
-      // Joining → registration step 1; normal login → home.
+      // A new login: forget any saved data from an earlier partner on this phone, before
+      // the next screen loads (and saves) this partner's data.
+      final router = GoRouter.of(context);
+      final next = _isJoining ? '/join' : '/dashboard';
+      // Joining → the join form; normal login → home (which offers Join to new numbers too).
       // TODO(phase-1): decide with GET /professional/me (isRegistered) instead of the link.
-      context.go(_isJoining ? '/registration' : '/dashboard');
+      unawaited(OfflineCache.clear().then((_) => router.go(next)));
     } else if (state is AuthError) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

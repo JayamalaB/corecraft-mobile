@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../shared/friendly_error.dart';
+import '../../../shared/offline_cache.dart';
 import '../data/job_from_api.dart';
 import '../data/jobs_demo_data.dart';
 import 'job.dart';
@@ -43,6 +45,9 @@ class JobsStore extends ChangeNotifier {
   JobsLoadState state = JobsLoadState.idle;
   String? errorMessage;
 
+  /// Set when the phone is offline and the jobs shown are the saved copy from this time.
+  DateTime? savedAt;
+
   /// Real money totals; null for demo data or until loaded.
   EarningsSummary? summary;
 
@@ -73,11 +78,7 @@ class JobsStore extends ChangeNotifier {
         data: {'status': status, if (note != null && note.trim().isNotEmpty) 'note': note.trim()},
       );
     } on DioException catch (e) {
-      // The server sends errors as { "error": { "code": ..., "message": ... } }.
-      final body = e.response?.data;
-      final errorJson = body is Map ? body['error'] : null;
-      final message = errorJson is Map ? errorJson['message'] : null;
-      error = message is String ? message : 'Could not update the job. Check your internet and try again.';
+      error = friendlyError(e, 'Could not update the job. Please try again.');
     }
     busyJobId = null;
     // Reload either way: on success to show the new status, on a conflict to show the admin's change.
@@ -98,6 +99,7 @@ class JobsStore extends ChangeNotifier {
       final list = (res.data?['data'] as Map<String, dynamic>?)?['jobs'] as List? ?? const [];
       final moneyJson = money.data?['data'] as Map<String, dynamic>?;
       summary = moneyJson == null ? null : EarningsSummary.fromJson(moneyJson);
+      savedAt = OfflineCache.savedAt(res);
       _jobs
         ..clear()
         ..addAll(list.whereType<Map<String, dynamic>>().map(jobFromApi).whereType<Job>());
@@ -111,7 +113,7 @@ class JobsStore extends ChangeNotifier {
         state = JobsLoadState.loaded;
       } else {
         state = JobsLoadState.error;
-        errorMessage = e.message ?? 'Could not load your jobs';
+        errorMessage = friendlyError(e, 'Could not load your jobs. Please try again.');
       }
     }
     notifyListeners();
@@ -122,6 +124,7 @@ class JobsStore extends ChangeNotifier {
     if (!isLive) return;
     _jobs.clear();
     summary = null;
+    savedAt = null;
     state = JobsLoadState.idle;
     errorMessage = null;
     notifyListeners();

@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../app_status/app_status.dart';
+import '../../help/help_sheet.dart';
 
 /// First screen: shows the brand while it checks the app status (maintenance, required
 /// update — set in the admin panel) and then asks the server who is logged in (GET /auth/me).
@@ -29,7 +30,7 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _start() async {
-    final block = await checkAppStatus(getIt<Dio>());
+    final block = await checkAppStatus(getIt<Dio>(), onApp: getIt<SupportInfo>().setFromApp);
     if (!mounted) return;
     if (block != null) {
       setState(() => _block = block);
@@ -139,6 +140,8 @@ class _BlockedView extends StatelessWidget {
               const Spacer(flex: 3),
               // TODO(store): open the Play Store / App Store page once the app is published.
               PartnerButton(label: 'Try again', orange: true, onPressed: onRetry),
+              const SizedBox(height: AppSpacing.sm),
+              const ContactSupportButton(color: Colors.white),
             ],
           ),
         ),

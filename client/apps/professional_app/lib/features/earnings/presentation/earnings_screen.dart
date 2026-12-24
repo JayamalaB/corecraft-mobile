@@ -5,9 +5,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../../shared/widgets/saved_data_banner.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
 import '../../jobs/presentation/job_format.dart';
+import '../domain/period_breakdown.dart';
 
 enum _Range { week, month }
 
@@ -22,7 +24,6 @@ class _Bar {
 
 /// Earnings tab (mock page 10): week or month total, a bar chart, received vs pending,
 /// and the list of paid jobs. Everything is worked out from the completed jobs.
-/// TODO(phase-3): GET /professional/earnings?from=&to= once payouts are tracked on the server.
 class EarningsScreen extends StatefulWidget {
   const EarningsScreen({super.key});
 
@@ -128,6 +129,18 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (store.savedAt != null) ...[
+                      SavedDataBanner(savedAt: store.savedAt!, onRetry: () => store.load(force: true)),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (store.state == JobsLoadState.error) ...[
+                      Text(
+                        store.errorMessage ?? "Couldn't load your earnings.",
+                        style: GoogleFonts.inter(fontSize: 14, color: AppColors.error),
+                      ),
+                      TextButton(onPressed: () => store.load(force: true), child: const Text('Try again')),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
                     Row(
                       children: [
                         Expanded(
@@ -149,6 +162,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         'All time · after CoreCraft commission and refunds',
                         style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textSecondary),
                       ),
+                    ],
+                    if (jobs.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      SectionTitle('This ${_range == _Range.week ? 'week' : 'month'} in detail'),
+                      const SizedBox(height: AppSpacing.sm + 4),
+                      _BreakdownCard(breakdown: PeriodBreakdown.of(jobs)),
                     ],
                     const SizedBox(height: AppSpacing.lg),
                     const SectionTitle('Earnings history'),
@@ -369,6 +388,66 @@ class _AmountCard extends StatelessWidget {
             formatRupees(amount),
             style: GoogleFonts.poppins(fontSize: 19, fontWeight: FontWeight.w700, color: color),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Customers paid − refunds − commission = earned, for the selected week or month.
+class _BreakdownCard extends StatelessWidget {
+  const _BreakdownCard({required this.breakdown});
+
+  final PeriodBreakdown breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = breakdown;
+    Widget line(String label, String value, {bool bold = false, Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 14.5,
+                    fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+                    color: bold ? AppColors.textPrimary : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: GoogleFonts.inter(
+                  fontSize: bold ? 16 : 14.5,
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                  color: color ?? AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        );
+    return PartnerCard(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          line('Jobs completed', '${b.jobs}'),
+          line('Customers paid', formatRupees(b.customersPaid)),
+          if (b.refunds > 0) line('Refunds', '− ${formatRupees(b.refunds)}'),
+          line('CoreCraft commission', '− ${formatRupees(b.commission)}'),
+          const Divider(height: 14, color: AppColors.border),
+          line('You earned', formatRupees(b.earned), bold: true, color: const Color(0xFF15803D)),
+          if (b.unpaidJobs > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 2),
+              child: Text(
+                '${b.unpaidJobs} ${b.unpaidJobs == 1 ? 'job is' : 'jobs are'} not paid by the customer yet, '
+                'so not counted.',
+                style: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF8A4B00)),
+              ),
+            ),
         ],
       ),
     );
