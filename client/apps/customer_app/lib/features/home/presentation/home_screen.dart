@@ -4,8 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/models/booking_model.dart';
-import '../../../data/models/catalogue_model.dart' show BannerModel, CategoryModel;
+import '../../../data/models/catalogue_model.dart' show BannerModel, CategoryModel, ServiceModel;
 import '../../../data/models/enquiry_model.dart';
+import '../../../data/repositories/catalogue_repository.dart';
 import '../cubit/home_cubit.dart';
 import '../cubit/home_state.dart';
 
@@ -17,10 +18,37 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _searchCtrl = TextEditingController();
+  List<ServiceModel> _searchResults = [];
+  bool _searching = false;
+
   @override
   void initState() {
     super.initState();
     context.read<HomeCubit>().load();
+    _searchCtrl.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.removeListener(_onSearchChanged);
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onSearchChanged() async {
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) {
+      setState(() { _searchResults = []; _searching = false; });
+      return;
+    }
+    setState(() => _searching = true);
+    final result = await context.read<CatalogueRepository>().searchServices(q);
+    if (!mounted) return;
+    result.fold(
+      (_) => setState(() => _searching = false),
+      (list) => setState(() { _searchResults = list; _searching = false; }),
+    );
   }
 
   @override
@@ -32,7 +60,12 @@ class _HomeScreenState extends State<HomeScreen> {
           HomeInitial() || HomeLoading() => const LoadingView(),
           HomeError(:final message) =>
             ErrorView(message: message, onRetry: () => context.read<HomeCubit>().load()),
-          HomeLoaded() => _HomeBody(state: state),
+          HomeLoaded() => _HomeBody(
+              state: state,
+              searchCtrl: _searchCtrl,
+              searchResults: _searchResults,
+              searching: _searching,
+            ),
         },
       ),
     );
@@ -42,8 +75,16 @@ class _HomeScreenState extends State<HomeScreen> {
 // ── Body ──────────────────────────────────────────────────────────────────────
 
 class _HomeBody extends StatelessWidget {
-  const _HomeBody({required this.state});
+  const _HomeBody({
+    required this.state,
+    required this.searchCtrl,
+    required this.searchResults,
+    required this.searching,
+  });
   final HomeLoaded state;
+  final TextEditingController searchCtrl;
+  final List<ServiceModel> searchResults;
+  final bool searching;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +94,65 @@ class _HomeBody extends StatelessWidget {
           name: state.customerName,
           address: state.defaultAddress,
         ),
-        SliverToBoxAdapter(child: _SearchBar()),
+        SliverToBoxAdapter(child: _SearchBar(controller: searchCtrl)),
+        if (searchCtrl.text.trim().isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: searching
+                ? const Padding(
+                    padding: EdgeInsets.all(AppSpacing.lg),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : searchResults.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(AppSpacing.lg),
+                        child: Center(
+                          child: Text('No services found',
+                              style: TextStyle(color: AppColors.textSecondary)),
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+                            child: Text('${searchResults.length} result(s)',
+                                style: const TextStyle(
+                                    fontSize: 13, color: AppColors.textSecondary)),
+                          ),
+                          ...searchResults.map((svc) => ListTile(
+                                leading: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryTint,
+                                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                                  ),
+                                  child: Center(
+                                    child: svc.icon != null && svc.icon!.isNotEmpty
+                                        ? Text(svc.icon!, style: const TextStyle(fontSize: 22))
+                                        : const Icon(Icons.build_circle_outlined,
+                                            color: AppColors.secondary, size: 22),
+                                  ),
+                                ),
+                                title: Text(svc.name,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary)),
+                                subtitle: svc.categoryName != null
+                                    ? Text(svc.categoryName!,
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary))
+                                    : null,
+                                trailing: const Icon(Icons.chevron_right,
+                                    color: AppColors.textHint),
+                                onTap: () => context.push('/service/${svc.id}'),
+                              )),
+                        ],
+                      ),
+          ),
+        ] else ...[
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -131,6 +230,9 @@ class _HomeBody extends StatelessWidget {
               child: EmptyView(title: 'No services available'),
             ),
           ),
+
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+        ], // end else (no search active)
 
         const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
       ],
@@ -238,32 +340,37 @@ class _HomeAppBar extends StatelessWidget {
 // ── Search Bar ────────────────────────────────────────────────────────────────
 
 class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.controller});
+  final TextEditingController controller;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       color: AppColors.primary,
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-      child: GestureDetector(
-        onTap: () => context.push('/search'),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
+      child: TextField(
+        controller: controller,
+        style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+        decoration: InputDecoration(
+          hintText: 'Search CCTV, wiring, AC repair...',
+          hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 14),
+          prefixIcon: const Icon(Icons.search, color: AppColors.textHint, size: 20),
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (_, v, __) => v.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close, size: 18, color: AppColors.textHint),
+                    onPressed: controller.clear,
+                  )
+                : const SizedBox.shrink(),
           ),
-          child: const Row(
-            children: [
-              Icon(Icons.search, color: AppColors.textHint, size: 20),
-              SizedBox(width: AppSpacing.sm),
-              Text(
-                'Search CCTV, wiring, AC repair...',
-                style: TextStyle(
-                    color: AppColors.textHint,
-                    fontSize: 14),
-              ),
-            ],
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
+            borderSide: BorderSide.none,
           ),
         ),
       ),
