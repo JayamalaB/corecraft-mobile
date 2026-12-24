@@ -12,7 +12,7 @@ import { Review } from '../../modules/reviews/review.model.js';
 import { Complaint } from '../../modules/complaints/complaint.model.js';
 import { Payment } from '../../modules/payments/payment.model.js';
 import { Service } from '../../modules/catalogue/service.model.js';
-import { Professional } from '../../modules/professionals/professional.model.js';
+import '../../modules/professionals/professional.model.js'; // registers schema for populate
 import { Notification } from '../../modules/notifications/notification.model.js';
 import { lookupPrice } from '../../modules/catalogue/catalogue.service.js';
 import { nextCode } from '../../modules/system/counter.model.js';
