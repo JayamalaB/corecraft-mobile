@@ -245,7 +245,7 @@ class _SearchBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
       child: GestureDetector(
-        onTap: () {},
+        onTap: () => context.push('/search'),
         child: Container(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md, vertical: 12),

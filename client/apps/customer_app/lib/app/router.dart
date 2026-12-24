@@ -8,6 +8,7 @@ import '../features/bookings/presentation/booking_detail_screen.dart';
 import '../features/bookings/presentation/bookings_screen.dart';
 import '../features/catalogue/presentation/catalogue_screen.dart';
 import '../features/catalogue/presentation/category_services_screen.dart';
+import '../features/catalogue/presentation/search_screen.dart';
 import '../features/catalogue/presentation/service_detail_screen.dart';
 import '../features/home/cubit/home_cubit.dart';
 import '../features/home/presentation/home_screen.dart';
@@ -55,6 +56,10 @@ final GoRouter customerRouter = GoRouter(
     GoRoute(
       path: '/catalogue',
       builder: (_, __) => const CatalogueScreen(),
+    ),
+    GoRoute(
+      path: '/search',
+      builder: (_, __) => const SearchScreen(),
     ),
     GoRoute(
       path: '/category/:id',
