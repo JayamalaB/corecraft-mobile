@@ -35,10 +35,10 @@ class _QuotationScreenState extends State<QuotationScreen> {
   }
 
   Future<void> _respond(String quoteId, String action) async {
-    final note = action == 'changes_requested'
+    final note = action == 'request_changes'
         ? await _askForNote()
         : null;
-    if (action == 'changes_requested' && note == null) return;
+    if (action == 'request_changes' && note == null) return;
 
     setState(() => _responding = true);
     final result = await context.read<EnquiryRepository>().respondToQuote(
@@ -184,9 +184,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
               child: _QuoteCard(
                 quote: q,
                 approved: false,
-                onApprove: _responding ? null : () => _respond(q.id, 'approved'),
-                onReject: _responding ? null : () => _respond(q.id, 'rejected'),
-                onChanges: _responding ? null : () => _respond(q.id, 'changes_requested'),
+                onApprove: _responding ? null : () => _respond(q.id, 'approve'),
+                onReject: _responding ? null : () => _respond(q.id, 'reject'),
+                onChanges: _responding ? null : () => _respond(q.id, 'request_changes'),
                 responding: _responding,
               ),
             )),
