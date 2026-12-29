@@ -1,4 +1,5 @@
 import '../../../data/models/booking_model.dart';
+import '../../../data/models/enquiry_model.dart';
 
 sealed class BookingsState {
   const BookingsState();
@@ -17,11 +18,13 @@ final class BookingsLoaded extends BookingsState {
     required this.active,
     required this.completed,
     required this.cancelled,
+    required this.enquiries,
   });
 
   final List<BookingModel> active;
   final List<BookingModel> completed;
   final List<BookingModel> cancelled;
+  final List<EnquiryModel> enquiries;
 }
 
 final class BookingsError extends BookingsState {
