@@ -64,6 +64,16 @@ class CustomerRepository {
     }
   }
 
+  Future<Either<Failure, List<Map<String, dynamic>>>> getComplaints() async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>('/customer/complaints');
+      final list = res.data?['data'] as List<dynamic>? ?? [];
+      return Right(list.cast<Map<String, dynamic>>());
+    } on DioException catch (e) {
+      return ApiClient.handleError(e);
+    }
+  }
+
   Future<Either<Failure, void>> submitComplaint({
     required String subject,
     String? bookingId,

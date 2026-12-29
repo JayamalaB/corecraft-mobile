@@ -50,7 +50,7 @@ class ProfileScreen extends StatelessWidget {
                   _MenuItem(
                     icon: Icons.chat_bubble_outline,
                     label: 'Raise a complaint',
-                    onTap: () => context.push('/profile/complaint'),
+                    onTap: () => context.push('/profile/complaints'),
                   ),
                   _MenuItem(
                     icon: Icons.help_outline,

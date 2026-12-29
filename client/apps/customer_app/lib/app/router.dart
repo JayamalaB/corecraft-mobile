@@ -17,6 +17,7 @@ import '../features/home/cubit/home_cubit.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/payment/presentation/payment_screen.dart';
+import '../features/profile/presentation/complaints_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/profile/presentation/profile_setup_screen.dart';
 import '../features/profile/presentation/raise_complaint_screen.dart';
@@ -44,6 +45,13 @@ final GoRouter customerRouter = GoRouter(
     GoRoute(
       path: '/profile/addresses',
       builder: (_, __) => const SavedAddressesScreen(),
+    ),
+    GoRoute(
+      path: '/profile/complaints',
+      builder: (_, __) => RepositoryProvider.value(
+        value: getIt<CustomerRepository>(),
+        child: const ComplaintsScreen(),
+      ),
     ),
     GoRoute(
       path: '/profile/complaint',
