@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/repositories/customer_repository.dart';
 import '../features/bookings/cubit/bookings_cubit.dart';
 import '../features/bookings/presentation/booking_detail_screen.dart';
 import '../features/bookings/presentation/bookings_screen.dart';
@@ -17,6 +18,7 @@ import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/payment/presentation/payment_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/profile/presentation/profile_setup_screen.dart';
+import '../features/profile/presentation/raise_complaint_screen.dart';
 import '../features/profile/presentation/saved_addresses_screen.dart';
 import '../features/quotation/presentation/quotation_screen.dart';
 import '../features/review/presentation/review_screen.dart';
@@ -41,6 +43,13 @@ final GoRouter customerRouter = GoRouter(
     GoRoute(
       path: '/profile/addresses',
       builder: (_, __) => const SavedAddressesScreen(),
+    ),
+    GoRoute(
+      path: '/profile/complaint',
+      builder: (_, __) => RepositoryProvider.value(
+        value: getIt<CustomerRepository>(),
+        child: const RaiseComplaintScreen(),
+      ),
     ),
     GoRoute(
       path: '/auth/phone',
