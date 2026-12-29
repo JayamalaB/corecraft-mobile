@@ -10,6 +10,7 @@ import '../features/catalogue/presentation/catalogue_screen.dart';
 import '../features/catalogue/presentation/category_services_screen.dart';
 import '../features/catalogue/presentation/search_screen.dart';
 import '../features/catalogue/presentation/service_detail_screen.dart';
+import '../features/enquiries/presentation/enquiries_screen.dart';
 import '../features/home/cubit/home_cubit.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
@@ -20,7 +21,6 @@ import '../features/profile/presentation/saved_addresses_screen.dart';
 import '../features/quotation/presentation/quotation_screen.dart';
 import '../features/review/presentation/review_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
-import '../features/support/presentation/support_screen.dart';
 import 'di.dart';
 
 final GoRouter customerRouter = GoRouter(
@@ -132,8 +132,8 @@ final GoRouter customerRouter = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
-              path: '/support',
-              builder: (_, __) => const SupportScreen(),
+              path: '/enquiries',
+              builder: (_, __) => const EnquiriesScreen(),
             ),
           ],
         ),
@@ -165,7 +165,7 @@ class _CustomerShell extends StatelessWidget {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.calendar_today_outlined), selectedIcon: Icon(Icons.calendar_today), label: 'Bookings'),
-          NavigationDestination(icon: Icon(Icons.headset_mic_outlined), selectedIcon: Icon(Icons.headset_mic), label: 'Help'),
+          NavigationDestination(icon: Icon(Icons.request_quote_outlined), selectedIcon: Icon(Icons.request_quote), label: 'Enquiries'),
           NavigationDestination(icon: Icon(Icons.person_outlined), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
       ),

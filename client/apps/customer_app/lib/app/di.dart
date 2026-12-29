@@ -54,6 +54,6 @@ Future<void> configureDependencies(AppConfig config) async {
       ),
     )
     ..registerFactory<BookingsCubit>(
-      () => BookingsCubit(getIt<BookingRepository>(), getIt<EnquiryRepository>()),
+      () => BookingsCubit(getIt<BookingRepository>()),
     );
 }
