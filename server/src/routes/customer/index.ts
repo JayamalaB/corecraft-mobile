@@ -356,7 +356,7 @@ router.post(
       title = svc?.name ?? 'Service Request';
     }
 
-    const code = await nextCode('ENQ');
+    const code = await nextCode('EN');
 
     const enquiry = await Enquiry.create({
       code,
