@@ -149,12 +149,6 @@ class _ComplaintCard extends StatelessWidget {
     'closed': 'Closed',
   };
 
-  static const _priorityColor = {
-    'low': Color(0xFF10B981),
-    'medium': Color(0xFFF59E0B),
-    'high': Color(0xFFEF4444),
-  };
-
   static const _categoryLabel = {
     'service_quality': 'Service quality',
     'payment': 'Payment',
@@ -166,7 +160,6 @@ class _ComplaintCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final statusColor = _statusColor[item.status] ?? const Color(0xFF6B7280);
-    final priorityColor = _priorityColor[item.priority] ?? const Color(0xFFF59E0B);
 
     return Container(
       decoration: BoxDecoration(
@@ -200,12 +193,6 @@ class _ComplaintCard extends StatelessWidget {
               _Chip(
                 label: _categoryLabel[item.category] ?? item.category,
                 color: AppColors.textSecondary,
-                small: true,
-              ),
-              const SizedBox(width: 6),
-              _Chip(
-                label: item.priority[0].toUpperCase() + item.priority.substring(1),
-                color: priorityColor,
                 small: true,
               ),
               const Spacer(),
