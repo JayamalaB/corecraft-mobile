@@ -466,7 +466,7 @@ router.post(
       professionalId = booking.professional?.toString();
     }
 
-    const code = await nextCode('CMP');
+    const code = await nextCode('TK');
     const complaint = await Complaint.create({
       code,
       customer: customerId(req),
