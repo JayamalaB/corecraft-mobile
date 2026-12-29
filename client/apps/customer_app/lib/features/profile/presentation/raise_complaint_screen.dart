@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../data/models/booking_model.dart';
+import '../../../data/repositories/booking_repository.dart';
 import '../../../data/repositories/customer_repository.dart';
 
 class RaiseComplaintScreen extends StatefulWidget {
@@ -19,6 +21,10 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
   String _category = 'other';
   bool _loading = false;
 
+  List<BookingModel> _bookings = [];
+  BookingModel? _selectedBooking;
+  bool _bookingsLoading = true;
+
   static const _categories = {
     'other': 'Other',
     'service_quality': 'Service quality',
@@ -26,6 +32,24 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
     'behaviour': 'Technician behaviour',
     'delay': 'Delay / No show',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBookings();
+  }
+
+  Future<void> _loadBookings() async {
+    final result = await context.read<BookingRepository>().getBookings();
+    if (!mounted) return;
+    result.fold(
+      (_) => setState(() => _bookingsLoading = false),
+      (list) => setState(() {
+        _bookings = list;
+        _bookingsLoading = false;
+      }),
+    );
+  }
 
   @override
   void dispose() {
@@ -42,6 +66,7 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
           subject: _subjectCtrl.text.trim(),
           description: _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : null,
           category: _category,
+          bookingId: _selectedBooking?.id,
         );
 
     if (!mounted) return;
@@ -119,6 +144,46 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
                 },
               ),
               const SizedBox(height: AppSpacing.md),
+              _Label('Linked booking (optional)'),
+              const SizedBox(height: AppSpacing.xs),
+              if (_bookingsLoading)
+                Container(
+                  height: 52,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  ),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  child: const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                DropdownButtonFormField<BookingModel?>(
+                  value: _selectedBooking,
+                  decoration: _inputDecoration(Icons.receipt_long_outlined, 'Select a booking'),
+                  isExpanded: true,
+                  items: [
+                    const DropdownMenuItem<BookingModel?>(
+                      value: null,
+                      child: Text('None'),
+                    ),
+                    ..._bookings.map(
+                      (b) => DropdownMenuItem<BookingModel?>(
+                        value: b,
+                        child: Text(
+                          '${b.code} – ${b.service?.name ?? b.status}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _selectedBooking = v),
+                ),
+              const SizedBox(height: AppSpacing.md),
               _Label('Description (optional)'),
               const SizedBox(height: AppSpacing.xs),
               TextFormField(
@@ -145,12 +210,9 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
                 onPressed: _submit,
               ),
               const SizedBox(height: AppSpacing.md),
-              Text(
+              const Text(
                 'Our support team will review your complaint and respond within 24–48 hours.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 textAlign: TextAlign.center,
               ),
             ],

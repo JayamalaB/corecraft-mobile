@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/repositories/booking_repository.dart';
 import '../data/repositories/customer_repository.dart';
 import '../features/bookings/cubit/bookings_cubit.dart';
 import '../features/bookings/presentation/booking_detail_screen.dart';
@@ -46,8 +47,11 @@ final GoRouter customerRouter = GoRouter(
     ),
     GoRoute(
       path: '/profile/complaint',
-      builder: (_, __) => RepositoryProvider.value(
-        value: getIt<CustomerRepository>(),
+      builder: (_, __) => MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider.value(value: getIt<CustomerRepository>()),
+          RepositoryProvider.value(value: getIt<BookingRepository>()),
+        ],
         child: const RaiseComplaintScreen(),
       ),
     ),
