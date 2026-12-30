@@ -339,8 +339,8 @@ const createEnquirySchema = z.object({
   propertyType: z.string().max(50).optional(),
   scheduledAt: z.string().datetime().optional(),
   timeSlot: z.enum(['morning', 'afternoon', 'evening']).optional(),
-  addressText: z.string().max(300).optional(),
-  city: z.string().min(1).max(100).optional(),
+  addressText: z.string().min(1).max(300),
+  city: z.string().min(1).max(100),
   media: z.array(z.string().url()).max(5).default([]),
 });
 

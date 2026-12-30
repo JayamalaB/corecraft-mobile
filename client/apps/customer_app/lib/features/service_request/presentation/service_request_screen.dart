@@ -76,8 +76,8 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       propertyType: _propertyType,
       scheduledAt: _scheduledDate!.toUtc().toIso8601String(),
       timeSlot: _timeSlot,
-      addressText: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
-      city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
+      addressText: _addressCtrl.text.trim(),
+      city: _cityCtrl.text.trim(),
     );
     if (!mounted) return;
     if (result.isLeft()) {
@@ -196,16 +196,20 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                     const SizedBox(height: AppSpacing.md),
 
                     // Address
-                    const _Label('Service location (optional)'),
+                    const _Label('Service location *'),
                     const SizedBox(height: AppSpacing.sm),
                     TextFormField(
                       controller: _addressCtrl,
                       decoration: _inputDec('e.g. 12 Main Street, Anna Nagar'),
+                      validator: (v) =>
+                          (v == null || v.trim().isEmpty) ? 'Please enter the service address' : null,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     TextFormField(
                       controller: _cityCtrl,
-                      decoration: _inputDec('City'),
+                      decoration: _inputDec('City *'),
+                      validator: (v) =>
+                          (v == null || v.trim().isEmpty) ? 'Please enter the city' : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
 
