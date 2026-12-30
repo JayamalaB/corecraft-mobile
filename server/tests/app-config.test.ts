@@ -18,6 +18,12 @@ describe('GET /public/app-config', () => {
     expect(res.body.data.minVersions).toBeDefined(); // kept for older apps
   });
 
+  it('live DB without companies (30 Dec): reads settings.app with no company field', async () => {
+    await mongoose.connection.collection('settings').insertOne({ key: 'app', value: { supportPhone: '95978 42418', maintenanceMode: true } });
+    const res = await request(app).get('/api/v1/public/app-config').expect(200);
+    expect(res.body.data.app).toMatchObject({ maintenanceMode: true, support: { phone: '95978 42418' } });
+  });
+
   it('returns settings.app: versions, forceUpdate, maintenance, support', async () => {
     await mongoose.connection.collection('settings').insertMany([
       { key: 'pricing', value: { commissionPercent: 15 }, company: new mongoose.Types.ObjectId() },

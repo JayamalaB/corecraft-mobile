@@ -9,7 +9,6 @@ export type ErrorCode =
   | 'OTP_EXPIRED'
   | 'INVALID_TRANSITION'
   | 'NOT_IMPLEMENTED'
-  | 'JOIN_CLOSED'
   | 'FILE_TOO_LARGE'
   | 'INTERNAL_ERROR';
 

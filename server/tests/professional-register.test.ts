@@ -138,24 +138,41 @@ describe('Joining CoreCraft from the app', () => {
     expect(await mongoose.connection.collection('professionals').countDocuments()).toBe(1);
   });
 
-  it('refuses a number that is already a partner in any company, and is closed without a company', async () => {
+  it('live DB without companies (30 Dec): lists everything active and saves no company field', async () => {
+    const db = mongoose.connection;
     const session = await login(app, '+919710005002', 'professional');
     const auth = { Authorization: `Bearer ${session.accessToken}` };
 
-    // No app company set up yet: joining is closed, nothing is created.
-    await request(app).get('/api/v1/professional/join-options').set(auth).expect(503);
+    // Empty database: the form simply has nothing to pick yet (no longer "closed").
+    const empty = await request(app).get('/api/v1/professional/join-options').set(auth).expect(200);
+    expect(empty.body.data).toMatchObject({ skills: [], cities: [] });
 
-    const ids = await seed();
-    // The admin panel already added this number, in the other company.
-    await mongoose.connection.collection('professionals').insertOne({
-      name: 'Hari Prasad', phone: '9710005002', status: 'active', company: ids.other,
-    });
-    const res = await request(app)
-      .post('/api/v1/professional/register')
-      .set(auth)
-      .send(goodForm([String(ids.cctv)]))
-      .expect(409);
-    expect(res.body.error?.message ?? res.body.message).toMatch(/already has a CoreCraft partner account/);
-    expect(await mongoose.connection.collection('professionals').countDocuments()).toBe(1);
+    // The live shape: companies renamed to companies_old, no record has `company`.
+    await db.collection('companies_old').insertOne({ name: 'CoreCraft', isActive: true });
+    await db.collection('settings').insertOne({ key: 'app', value: { supportPhone: '95978 42418' } });
+    const cctv = new ObjectId();
+    await db.collection('categories').insertMany([
+      { _id: cctv, name: 'CCTV', slug: 'cctv-live', isActive: true },
+      { name: 'Old category', slug: 'old-live', isActive: false },
+    ]);
+    await db.collection('serviceareas').insertMany([
+      { city: 'Pollachi', state: 'Tamil Nadu', zones: [], isActive: true },
+      { city: 'Salem', state: 'Tamil Nadu', zones: [], isActive: false },
+    ]);
+
+    const options = await request(app).get('/api/v1/professional/join-options').set(auth).expect(200);
+    expect(options.body.data.skills).toEqual([{ id: String(cctv), name: 'CCTV' }]);
+    expect(options.body.data.cities).toEqual(['Pollachi']);
+
+    const form = { ...goodForm([String(cctv)]), city: 'Pollachi' };
+    await request(app).post('/api/v1/professional/register').set(auth).send(form).expect(201);
+    const saved = await db.collection('professionals').findOne({ phone: '9710005002' });
+    expect(saved).toMatchObject({ name: 'Ravi Kumar', city: 'Pollachi', status: 'pending', skills: [cctv] });
+    expect(saved).not.toHaveProperty('company'); // like the admin panel's records now
+
+    // The same number cannot join twice.
+    const again = await request(app).post('/api/v1/professional/register').set(auth).send(form).expect(409);
+    expect(again.body.error?.message ?? again.body.message).toMatch(/already has a CoreCraft partner account/);
+    expect(await db.collection('professionals').countDocuments()).toBe(1);
   });
 });

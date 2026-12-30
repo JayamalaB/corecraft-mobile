@@ -1,7 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
 import { logger } from '../../shared/utils/logger.js';
-import { appCompanyId } from '../settings/app-settings.service.js';
+import { appScope } from '../settings/app-settings.service.js';
 import { User } from '../users/user.model.js';
 import { findProfessionalForUser, WEEKDAYS, type Weekday } from './professional.service.js';
 
@@ -10,7 +10,8 @@ import { findProfessionalForUser, WEEKDAYS, type Weekday } from './professional.
 //   pending record): no new fields, no index changes.
 // - status "pending" and isAvailable false: only the CoreCraft team can approve (guide §2).
 // - rating { avg: 0, count: 0 } and document status "pending" are set here, never by the app.
-// - The partner never picks a company: the server puts them in the app's company.
+// - The partner never picks a company: the server puts them in the app's company, or saves
+//   no company at all once the DB has none (30 Dec, see appScope()).
 // - One mobile number is one partner, in any company (the database's phone index is unique).
 
 /** Document types a partner may add (guide list; "photo" needs a file upload, which is not ready yet). */
@@ -31,28 +32,18 @@ type Doc = Record<string, unknown> & { _id: Types.ObjectId };
 const db = () => mongoose.connection;
 const isActive = { isActive: { $ne: false } }; // guide §6: records are switched off, never deleted
 
-/** The company new partners join (the apps' company); joining is closed without one. */
-export async function joinCompany(): Promise<Types.ObjectId> {
-  const company = await appCompanyId();
-  if (!company) {
-    logger.error('Joining is off: set APP_COMPANY_ID to an active company');
-    throw new AppError(503, 'JOIN_CLOSED', 'Joining from the app is not open right now. Please contact CoreCraft.');
-  }
-  return company;
-}
-
 export interface JoinOptions {
   skills: { id: string; name: string }[];
   cities: string[];
   documentTypes: { type: JoinDocType; label: string }[];
 }
 
-/** What the join form offers: the company's active categories and cities (read only). */
+/** What the join form offers: the active categories and cities (read only). */
 export async function joinOptions(): Promise<JoinOptions> {
-  const company = await joinCompany();
+  const scope = await appScope();
   const [categories, areas] = await Promise.all([
-    db().collection('categories').find({ company, ...isActive }, { projection: { name: 1 } }).sort({ name: 1 }).toArray(),
-    db().collection('serviceareas').find({ company, ...isActive }, { projection: { city: 1 } }).toArray(),
+    db().collection('categories').find({ ...scope, ...isActive }, { projection: { name: 1 } }).sort({ name: 1 }).toArray(),
+    db().collection('serviceareas').find({ ...scope, ...isActive }, { projection: { city: 1 } }).toArray(),
   ]);
   const cities = [...new Set(areas.map((a) => (typeof a.city === 'string' ? a.city.trim() : '')).filter(Boolean))].sort();
   return {
@@ -90,7 +81,7 @@ export async function registerProfessional(userId: string, input: JoinInput): Pr
   const phone = (user?.phone ?? '').replace(/\D/g, '').slice(-10);
   if (phone.length !== 10) throw AppError.badRequest('Log in again with your mobile number');
 
-  const company = await joinCompany();
+  const scope = await appScope();
   const options = await joinOptions();
 
   const city = options.cities.find((c) => c.toLowerCase() === input.city.trim().toLowerCase());
@@ -128,7 +119,7 @@ export async function registerProfessional(userId: string, input: JoinInput): Pr
     createdAt: now,
     updatedAt: now,
     __v: 0,
-    company,
+    ...scope, // no company field once the DB has none (like the admin panel's records)
   };
   try {
     const { insertedId } = await db().collection('professionals').insertOne(record);

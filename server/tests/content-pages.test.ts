@@ -45,6 +45,21 @@ describe('GET /public/pages', () => {
     await request(app).get('/api/v1/public/pages/%24where').expect(404);
   });
 
+  it('live DB without companies (30 Dec): pages have no company field and still open', async () => {
+    const db = mongoose.connection;
+    await db.collection('companies_old').insertOne({ name: 'CoreCraft', isActive: true });
+    await db.collection('settings').insertOne({ key: 'app', value: {} });
+    await db.collection('contentpages').insertMany([
+      { key: 'terms', title: 'Terms & Conditions', body: '<p>Be on time.</p>', isActive: true },
+      { key: 'old_page', title: 'Old', body: 'x', isActive: false },
+    ]);
+    const list = await request(app).get('/api/v1/public/pages').expect(200);
+    expect(list.body.data.pages).toEqual([{ key: 'terms', title: 'Terms & Conditions' }]);
+    const terms = await request(app).get('/api/v1/public/pages/terms').expect(200);
+    expect(terms.body.data.text).toBe('Be on time.');
+    await request(app).get('/api/v1/public/pages/old_page').expect(404);
+  });
+
   it('turns editor HTML into plain text', () => {
     expect(toPlainText('<h2>Fees</h2><ul><li>15%</li><li>GST</li></ul>Line<br/>two')).toBe('Fees\n\n• 15%\n\n• GST\n\nLine\ntwo');
   });

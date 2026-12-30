@@ -1,18 +1,16 @@
 import mongoose from 'mongoose';
 import { AppError } from '../../shared/errors/AppError.js';
-import { appCompanyId } from './app-settings.service.js';
+import { appScope } from './app-settings.service.js';
 
 // The admin panel's `contentpages` (Terms, Privacy, Cancellation, Refund): { key, title,
-// <text>, isActive, company }. Read only. The apps show them before login too (the Play Store
-// asks for a privacy policy that can be opened at any time), so the company is the apps' one.
+// <text>, isActive }. Read only. The apps show them before login too (the Play Store asks for
+// a privacy policy that can be opened at any time), so they are read with appScope().
 
 /** Which pages exist, e.g. [{ key: 'terms', title: 'Terms & Conditions' }]. */
 export async function listContentPages(): Promise<{ key: string; title: string }[]> {
-  const company = await appCompanyId();
-  if (!company) return [];
   const pages = await mongoose.connection
     .collection('contentpages')
-    .find({ company, isActive: { $ne: false } }, { projection: { key: 1, title: 1 } })
+    .find({ ...(await appScope()), isActive: { $ne: false } }, { projection: { key: 1, title: 1 } })
     .toArray();
   return pages
     .filter((p) => typeof p.key === 'string' && p.key)
@@ -42,10 +40,9 @@ export function toPlainText(value: string): string {
 
 /** One page as plain text. The text field's name is not in the guide, so the usual ones are tried. */
 export async function getContentPage(key: string): Promise<{ key: string; title: string; text: string; updatedAt: unknown }> {
-  const company = await appCompanyId();
-  const page = company
-    ? await mongoose.connection.collection('contentpages').findOne({ company, key, isActive: { $ne: false } })
-    : null;
+  const page = await mongoose.connection
+    .collection('contentpages')
+    .findOne({ ...(await appScope()), key, isActive: { $ne: false } });
   if (!page) throw AppError.notFound('Page');
   const raw = [page.body, page.content, page.html, page.text, page.description].find((v) => typeof v === 'string' && v.trim());
   return {
