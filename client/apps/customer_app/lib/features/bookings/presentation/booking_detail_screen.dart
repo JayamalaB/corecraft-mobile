@@ -128,13 +128,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(b.service?.name ?? '—',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16)),
+                    Expanded(
+                      child: Text(b.service?.name ?? '—',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16)),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     StatusChip(
                       label: b.statusLabel,
                       variant: _statusVariant(b.status),
