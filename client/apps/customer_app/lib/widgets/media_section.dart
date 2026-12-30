@@ -109,7 +109,7 @@ class _MediaSectionState extends State<MediaSection> {
                 return _Thumbnail(
                   url: url,
                   onTap: () => _viewPhoto(context, url, i),
-                  onLongPress: widget.readOnly ? null : () => _confirmRemove(url),
+                  onRemove: widget.readOnly ? null : () => _confirmRemove(url),
                 );
               }),
               if (canAdd)
@@ -117,14 +117,6 @@ class _MediaSectionState extends State<MediaSection> {
             ],
           ),
         ),
-        if (!widget.readOnly && widget.mediaUrls.isNotEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
-            child: Text(
-              'Long press a photo to remove it',
-              style: TextStyle(fontSize: 11, color: AppColors.textHint),
-            ),
-          ),
       ],
     );
   }
@@ -137,36 +129,56 @@ String _httpsUrl(String url) =>
         : url;
 
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.url, required this.onTap, this.onLongPress});
+  const _Thumbnail({required this.url, required this.onTap, this.onRemove});
   final String url;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        width: 90,
-        height: 90,
-        margin: const EdgeInsets.only(right: AppSpacing.sm),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-          border: Border.all(color: AppColors.border),
-          color: AppColors.background,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-          child: Image.network(
-            _httpsUrl(url),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.broken_image_outlined,
-              color: AppColors.textHint,
+      child: Stack(
+        children: [
+          Container(
+            width: 90,
+            height: 90,
+            margin: const EdgeInsets.only(right: AppSpacing.sm),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              border: Border.all(color: AppColors.border),
+              color: AppColors.background,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+              child: Image.network(
+                _httpsUrl(url),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined,
+                  color: AppColors.textHint,
+                ),
+              ),
             ),
           ),
-        ),
+          if (onRemove != null)
+            Positioned(
+              top: 2,
+              right: AppSpacing.sm + 2,
+              child: GestureDetector(
+                onTap: onRemove,
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, size: 13, color: Colors.white),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
