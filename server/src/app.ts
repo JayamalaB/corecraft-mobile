@@ -16,8 +16,12 @@ export function createApp() {
   // Trust reverse proxy (nginx on VPS) so req.protocol returns 'https'
   app.set('trust proxy', true);
 
-  // Serve uploaded files
-  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+  // Serve uploaded files — allow cross-origin image loads from web app
+  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads'), {
+    setHeaders: (res) => {
+      res.set('Access-Control-Allow-Origin', '*');
+    },
+  }));
 
   // Security
   app.use(helmet());
