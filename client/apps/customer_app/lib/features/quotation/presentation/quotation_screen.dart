@@ -132,13 +132,16 @@ class _QuotationScreenState extends State<QuotationScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(e.serviceName ?? e.title ?? '—',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16)),
+                    Expanded(
+                      child: Text(e.serviceName ?? e.title ?? '—',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16)),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     StatusChip(
                       label: e.statusLabel,
                       variant: _statusVariant(e.status),

@@ -1,6 +1,9 @@
-﻿import 'package:design_system/design_system.dart';
+﻿import 'dart:typed_data';
+
+import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../data/models/catalogue_model.dart';
 import '../../../data/repositories/enquiry_repository.dart';
@@ -23,6 +26,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
   String _timeSlot = 'morning';
   DateTime? _scheduledDate;
   bool _loading = false;
+  final List<XFile> _pickedFiles = [];
 
   static const _propertyTypes = ['Residential', 'Commercial', 'Industrial'];
   static const _timeSlots = [
@@ -49,6 +53,13 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     if (picked != null) setState(() => _scheduledDate = picked);
   }
 
+  Future<void> _pickPhoto() async {
+    if (_pickedFiles.length >= 5) return;
+    final picker = ImagePicker();
+    final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    if (file != null) setState(() => _pickedFiles.add(file));
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_scheduledDate == null) {
@@ -68,14 +79,24 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       addressText: _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
       city: _cityCtrl.text.trim().isEmpty ? null : _cityCtrl.text.trim(),
     );
+    if (!mounted) return;
+    if (result.isLeft()) {
+      setState(() => _loading = false);
+      result.fold(
+        (f) => ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+        ),
+        (_) {},
+      );
+      return;
+    }
+    final enquiry = result.getRight().toNullable()!;
+    for (final file in _pickedFiles) {
+      await repo.uploadMedia(enquiry.id, file);
+    }
     setState(() => _loading = false);
     if (!mounted) return;
-    result.fold(
-      (f) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
-      ),
-      (_) => _showSuccess(),
-    );
+    _showSuccess();
   }
 
   void _showSuccess() {
@@ -238,6 +259,21 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                         activeColor: AppColors.secondary,
                       );
                     }),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Photos
+                    const _Label('Photos (optional)'),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Upload photos to give us a better idea of the work (max 5)',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _StagedPhotoRow(
+                      files: _pickedFiles,
+                      onAdd: _pickedFiles.length < 5 ? _pickPhoto : null,
+                      onRemove: (int i) => setState(() => _pickedFiles.removeAt(i)),
+                    ),
                   ],
                 ),
               ),
@@ -283,5 +319,110 @@ class _Label extends StatelessWidget {
             fontWeight: FontWeight.w600,
             fontSize: 13,
             color: AppColors.textPrimary));
+  }
+}
+
+class _StagedPhotoRow extends StatelessWidget {
+  const _StagedPhotoRow({
+    required this.files,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final List<XFile> files;
+  final VoidCallback? onAdd;
+  final void Function(int) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 80,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          ...List.generate(files.length, (i) => _StagedThumb(
+            file: files[i],
+            onRemove: () => onRemove(i),
+          )),
+          if (onAdd != null)
+            GestureDetector(
+              onTap: onAdd,
+              child: Container(
+                width: 72,
+                height: 72,
+                margin: const EdgeInsets.only(right: AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Icon(Icons.add_a_photo_outlined,
+                    color: AppColors.textSecondary, size: 28),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StagedThumb extends StatefulWidget {
+  const _StagedThumb({required this.file, required this.onRemove});
+  final XFile file;
+  final VoidCallback onRemove;
+
+  @override
+  State<_StagedThumb> createState() => _StagedThumbState();
+}
+
+class _StagedThumbState extends State<_StagedThumb> {
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.file.readAsBytes().then((b) {
+      if (mounted) setState(() => _bytes = b);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          margin: const EdgeInsets.only(right: AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: AppColors.border,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: _bytes != null
+              ? Image.memory(_bytes!, fit: BoxFit.cover)
+              : const Center(
+                  child: SizedBox(width: 20, height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))),
+        ),
+        Positioned(
+          top: -6,
+          right: 2,
+          child: GestureDetector(
+            onTap: widget.onRemove,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: const BoxDecoration(
+                color: Colors.black87,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, color: Colors.white, size: 12),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
