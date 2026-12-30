@@ -19,8 +19,10 @@ class ProfileScreen extends StatelessWidget {
             context.go('/onboarding');
           }
         },
+        // Don't rebuild during mid-session re-checks — keep showing last known data
+        buildWhen: (_, curr) => curr is! AuthLoading,
         builder: (context, state) {
-          if (state is AuthLoading || state is AuthInitial) {
+          if (state is AuthInitial) {
             return CustomScrollView(
               slivers: [const _LoadingHeader(), SliverFillRemaining()],
             );
