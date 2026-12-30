@@ -61,9 +61,12 @@ class _BookingsScreenState extends State<BookingsScreen>
               TabBarView(
                 controller: _tab,
                 children: [
-                  _BookingList(bookings: active, emptyTitle: 'No active bookings'),
-                  _BookingList(bookings: completed, emptyTitle: 'No completed bookings'),
-                  _BookingList(bookings: cancelled, emptyTitle: 'No cancelled bookings'),
+                  _BookingList(bookings: active, emptyTitle: 'No active bookings',
+                      onRefresh: () => context.read<BookingsCubit>().load()),
+                  _BookingList(bookings: completed, emptyTitle: 'No completed bookings',
+                      onRefresh: () => context.read<BookingsCubit>().load()),
+                  _BookingList(bookings: cancelled, emptyTitle: 'No cancelled bookings',
+                      onRefresh: () => context.read<BookingsCubit>().load()),
                 ],
               ),
           };
@@ -74,20 +77,34 @@ class _BookingsScreenState extends State<BookingsScreen>
 }
 
 class _BookingList extends StatelessWidget {
-  const _BookingList({required this.bookings, required this.emptyTitle});
+  const _BookingList({
+    required this.bookings,
+    required this.emptyTitle,
+    required this.onRefresh,
+  });
   final List<BookingModel> bookings;
   final String emptyTitle;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    if (bookings.isEmpty) {
-      return EmptyView(title: emptyTitle);
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      itemCount: bookings.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (_, i) => _BookingCard(booking: bookings[i]),
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: bookings.isEmpty
+          ? ListView(
+              children: [
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.55,
+                  child: EmptyView(title: emptyTitle),
+                ),
+              ],
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              itemCount: bookings.length,
+              separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+              itemBuilder: (_, i) => _BookingCard(booking: bookings[i]),
+            ),
     );
   }
 }

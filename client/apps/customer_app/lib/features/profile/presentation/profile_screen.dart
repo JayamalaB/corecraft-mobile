@@ -263,13 +263,35 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     final email = _emailCtrl.text.trim();
-    await context.read<CustomerRepository>().updateProfile(
+    final result = await context.read<CustomerRepository>().updateProfile(
           name: _nameCtrl.text.trim(),
           email: email.isNotEmpty ? email : null,
         );
     if (!mounted) return;
-    context.read<AuthBloc>().add(const AuthCheckStatus());
-    Navigator.pop(context);
+    setState(() => _loading = false);
+    result.fold(
+      (f) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+      ),
+      (_) {
+        context.read<AuthBloc>().add(const AuthCheckStatus());
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle_outline, color: Colors.white, size: 18),
+                SizedBox(width: 8),
+                Text('Profile updated successfully'),
+              ],
+            ),
+            backgroundColor: AppColors.success,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      },
+    );
   }
 
   @override

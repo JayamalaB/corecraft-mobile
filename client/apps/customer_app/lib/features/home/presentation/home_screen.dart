@@ -65,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
               searchCtrl: _searchCtrl,
               searchResults: _searchResults,
               searching: _searching,
+              onRefresh: () => context.read<HomeCubit>().load(),
             ),
         },
       ),
@@ -80,15 +81,19 @@ class _HomeBody extends StatelessWidget {
     required this.searchCtrl,
     required this.searchResults,
     required this.searching,
+    required this.onRefresh,
   });
   final HomeLoaded state;
   final TextEditingController searchCtrl;
   final List<ServiceModel> searchResults;
   final bool searching;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: CustomScrollView(
       slivers: [
         _HomeAppBar(
           name: state.customerName,
@@ -236,6 +241,7 @@ class _HomeBody extends StatelessWidget {
 
         const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
       ],
+      ),
     );
   }
 }

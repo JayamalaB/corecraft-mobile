@@ -88,45 +88,31 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         },
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingView()
           : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.error_outline, size: 48, color: AppColors.error),
-                      const SizedBox(height: 12),
-                      Text(_error!, style: const TextStyle(color: AppColors.textSecondary)),
-                      const SizedBox(height: 16),
-                      TextButton(onPressed: _load, child: const Text('Retry')),
-                    ],
-                  ),
-                )
-              : _complaints.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.chat_bubble_outline, size: 64, color: AppColors.textHint),
-                          const SizedBox(height: 16),
-                          const Text('No complaints raised yet',
-                              style: TextStyle(color: AppColors.textSecondary, fontSize: 15)),
-                          const SizedBox(height: 8),
-                          const Text('Use the button below to raise a complaint.',
-                              style: TextStyle(color: AppColors.textHint, fontSize: 13)),
-                        ],
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md, AppSpacing.md, AppSpacing.md, 100),
-                        itemCount: _complaints.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-                        itemBuilder: (_, i) => _ComplaintCard(item: _complaints[i]),
-                      ),
-                    ),
+              ? ErrorView(message: _error!, onRetry: _load)
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: _complaints.isEmpty
+                      ? ListView(
+                          children: [
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.6,
+                              child: const EmptyView(
+                                title: 'No complaints yet',
+                                message: 'Tap the button below to raise a complaint.',
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md, AppSpacing.md, AppSpacing.md, 100),
+                          itemCount: _complaints.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+                          itemBuilder: (_, i) => _ComplaintCard(item: _complaints[i]),
+                        ),
+                ),
     );
   }
 }

@@ -49,7 +49,17 @@ class _EnquiriesScreenState extends State<EnquiriesScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: _enquiries.isEmpty
-                      ? const EmptyView(title: 'No enquiries yet')
+                      ? ListView(
+                          children: [
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.6,
+                              child: const EmptyView(
+                                title: 'No enquiries yet',
+                                message: 'Browse services and request a quote to get started.',
+                              ),
+                            ),
+                          ],
+                        )
                       : ListView.separated(
                           padding: const EdgeInsets.all(AppSpacing.md),
                           itemCount: _enquiries.length,
