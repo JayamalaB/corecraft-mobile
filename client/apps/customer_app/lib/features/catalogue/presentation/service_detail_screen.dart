@@ -272,8 +272,10 @@ class _StepTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Text(label,
-              style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          Expanded(
+            child: Text(label,
+                style: const TextStyle(color: AppColors.textPrimary, fontSize: 14)),
+          ),
         ],
       ),
     );
