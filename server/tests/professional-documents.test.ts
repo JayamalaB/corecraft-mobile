@@ -50,7 +50,7 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     const res = await upload('aadhaar', jpeg).expect(200);
     const link: string = res.body.data.fileUrl;
     // A FULL link (the admin panel opens it as it is), with a long random name.
-    expect(link).toMatch(/^https?:\/\/[^/]+\/api\/v1\/files\/kyc\/[a-f0-9]{48}\.jpg$/);
+    expect(link).toMatch(/^https?:\/\/[^/]+\/server\/uploads\/kyc\/[a-f0-9]{48}\.jpg$/);
     expect(res.body.data).toMatchObject({ docType: 'aadhaar', status: 'pending', number: '••••9012' });
 
     stored = await db.collection('professionals').findOne({ _id: insertedId });
@@ -74,6 +74,8 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     expect(file.headers['content-type']).toBe('image/jpeg');
     expect(file.headers['cross-origin-resource-policy']).toBe('cross-origin');
     expect(Buffer.compare(file.body as Buffer, jpeg)).toBe(0);
+    // Links saved before 30 Dec (/api/v1/files/kyc/…) still open the same file.
+    await request(app).get(path.replace('/server/uploads/', '/api/v1/files/')).expect(200);
 
     // A PDF works too; replacing keeps the old file but the document points to the new one.
     const second = await upload('aadhaar', pdf, 'application/pdf').expect(200);
@@ -81,6 +83,10 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     expect(second.body.data.fileUrl).not.toBe(link);
 
     // Only names we created are served; no folder listing, no other folders, no tricks.
+    await request(app).get('/server/uploads/kyc/').expect(404);
+    await request(app).get('/server/uploads/kyc/..%2F..%2F.env').expect(404);
+    await request(app).get('/server/uploads/../.env').expect(404);
+    await request(app).get('/server/.env').expect(404);
     await request(app).get('/api/v1/files/kyc/').expect(404);
     await request(app).get('/api/v1/files/kyc/abc123.jpg').expect(404);
     await request(app).get(`/api/v1/files/other/${path.split('/').pop()}`).expect(404);

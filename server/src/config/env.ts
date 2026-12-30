@@ -14,9 +14,8 @@ const envSchema = z.object({
   // Which company's settings.app the apps read before login (support contact, versions,
   // maintenance). Optional while the database has only one company.
   APP_COMPANY_ID: z.string().default(''),
-  // Folder where partners' uploaded files (KYC photos) are kept. On the VPS it must be
-  // OUTSIDE the server's dist/ folder, so a deploy never deletes them. Empty = uploads are
-  // off on the live server (development and tests use a temporary folder).
+  // Folder where partners' uploaded files (KYC photos) are kept. Empty = the server's own
+  // uploads/ folder (server/uploads). Never inside dist/: a deploy replaces dist/.
   FILES_DIR: z.string().default(''),
   // Public address of this server, used to build the full file link saved in the DB
   // (e.g. https://chat.neuralarc.com). Empty = taken from the request.

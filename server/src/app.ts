@@ -7,6 +7,8 @@ import { requestId } from './shared/middleware/requestId.js';
 import { errorHandler, notFound } from './shared/middleware/errorHandler.js';
 import { logger } from './shared/utils/logger.js';
 import apiRouter from './routes/index.js';
+import filesRouter from './routes/files.js';
+import { FILES_URL_PATH } from './modules/files/files.service.js';
 import { generateOpenApiDocument } from './docs/registry.js';
 
 export function createApp() {
@@ -38,6 +40,9 @@ export function createApp() {
 
   // API routes (health check: GET /api/v1/public/health)
   app.use('/api/v1', apiRouter);
+
+  // Uploaded files (KYC photos): https://chat.neuralarc.com/server/uploads/kyc/<name>
+  app.use(FILES_URL_PATH, filesRouter);
 
   // OpenAPI docs
   app.get('/api/docs.json', (_req, res) => {

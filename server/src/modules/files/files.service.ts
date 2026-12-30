@@ -5,11 +5,12 @@ import path from 'node:path';
 import type { Request } from 'express';
 import { env } from '../../config/env.js';
 import { AppError } from '../../shared/errors/AppError.js';
-import { logger } from '../../shared/utils/logger.js';
 
-// Partners' files (decided 30 Dec): our server keeps the file on its own disk and the
-// shared DB gets only the FULL link in the existing `fileUrl` field, e.g.
-//   https://chat.neuralarc.com/api/v1/files/kyc/<48 random hex>.jpg
+// Partners' files (decided 30 Dec): our server keeps the file in the project's
+// server/uploads/<folder>/ and the shared DB gets only the FULL link in the existing
+// `fileUrl` field, e.g.
+//   https://chat.neuralarc.com/server/uploads/kyc/<48 random hex>.jpg
+// (format chosen by the user). Links made before this change (/api/v1/files/kyc/…) still open.
 // A full link (not a path) so the admin panel can open it as it is.
 // KYC files are private: the name is long and random (cannot be guessed), and the folder
 // is never listed.
@@ -45,11 +46,16 @@ const CONTENT_TYPE_BY_ENDING: Record<Ending, FileType> = {
  * The folder for files, or null when uploads are off. The live server needs FILES_DIR in
  * .env (outside dist/); development and tests use a temporary folder.
  */
-export function filesDir(): string | null {
+export function filesDir(): string {
   if (env.FILES_DIR.trim()) return path.resolve(env.FILES_DIR.trim());
-  if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') return path.join(os.tmpdir(), 'corecraft-files');
-  return null;
+  if (env.NODE_ENV === 'test') return path.join(os.tmpdir(), 'corecraft-files');
+  // The server's own folder (on the VPS: public_html/chat.neuralarc.com/server/uploads).
+  // Deploys only swap dist/, so files here are kept; git ignores this folder.
+  return path.resolve('uploads');
 }
+
+/** Address path the files are opened at (the user's chosen link format). */
+export const FILES_URL_PATH = '/server/uploads';
 
 /** What the file really is, from its first bytes (the name or header could lie). */
 export function detectFileType(bytes: Buffer): FileType | null {
@@ -70,10 +76,6 @@ export function publicBaseUrl(req: Request): string {
 /** Checks and saves one uploaded file; returns its full public link. */
 export async function saveFile(folder: FileFolder, body: unknown, baseUrl: string): Promise<string> {
   const dir = filesDir();
-  if (!dir) {
-    logger.error('File upload is off: set FILES_DIR in .env (a folder outside dist/)');
-    throw new AppError(503, 'FILES_OFF', 'Photo upload is not open yet. Please try again later.');
-  }
   if (!Buffer.isBuffer(body) || body.length === 0) {
     throw AppError.badRequest('Send a photo (JPG, PNG, WebP) or a PDF file');
   }
@@ -87,13 +89,13 @@ export async function saveFile(folder: FileFolder, body: unknown, baseUrl: strin
   await mkdir(path.join(dir, folder), { recursive: true });
   // "wx": never overwrite a file (a random name clash is practically impossible anyway).
   await writeFile(path.join(dir, folder, name), body, { flag: 'wx' });
-  return `${baseUrl}/api/v1/files/${folder}/${name}`;
+  return `${baseUrl}${FILES_URL_PATH}/${folder}/${name}`;
 }
 
 /** Where a stored file is on disk and its type, or null when the name is not one of ours. */
 export function storedFile(folder: string, name: string): { dir: string; contentType: FileType } | null {
   const dir = filesDir();
-  if (!dir || !(FILE_FOLDERS as readonly string[]).includes(folder)) return null;
+  if (!(FILE_FOLDERS as readonly string[]).includes(folder)) return null;
   const match = STORED_NAME.exec(name);
   if (!match) return null;
   return { dir: path.join(dir, folder), contentType: CONTENT_TYPE_BY_ENDING[match[1] as Ending] };
