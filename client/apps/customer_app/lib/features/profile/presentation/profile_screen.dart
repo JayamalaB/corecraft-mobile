@@ -339,7 +339,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            Text('Full name',
+            Text('Full name *',
                 style: Theme.of(context)
                     .textTheme
                     .labelMedium

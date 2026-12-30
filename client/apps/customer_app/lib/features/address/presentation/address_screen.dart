@@ -154,7 +154,7 @@ class _AddressScreenState extends State<AddressScreen> {
                       const SizedBox(height: AppSpacing.lg),
 
                       // Date & time
-                      const _SectionHeader('Date & time'),
+                      const _SectionHeader('Date & time *'),
                       const SizedBox(height: AppSpacing.sm),
                       GestureDetector(
                         onTap: _pickDateTime,
@@ -191,7 +191,7 @@ class _AddressScreenState extends State<AddressScreen> {
                       const SizedBox(height: AppSpacing.lg),
 
                       // Address
-                      const _SectionHeader('Service address'),
+                      const _SectionHeader('Service address *'),
                       const SizedBox(height: AppSpacing.sm),
                       if (_addresses.isEmpty)
                         const Text('No saved addresses. Add one below.',
@@ -430,13 +430,13 @@ class _AddAddressFormState extends State<_AddAddressForm> {
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
-              Expanded(child: _field(_areaCtrl, 'Area')),
+              Expanded(child: _field(_areaCtrl, 'Area (optional)')),
               const SizedBox(width: AppSpacing.sm),
-              Expanded(child: _field(_cityCtrl, 'City')),
+              Expanded(child: _field(_cityCtrl, 'City (optional)')),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          _field(_pincodeCtrl, 'Pincode',
+          _field(_pincodeCtrl, 'Pincode (optional)',
               inputType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly,
                                 LengthLimitingTextInputFormatter(6)]),

@@ -183,7 +183,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                     const SizedBox(height: AppSpacing.md),
 
                     // Description
-                    const _Label('Describe your requirement'),
+                    const _Label('Describe your requirement *'),
                     const SizedBox(height: AppSpacing.sm),
                     TextFormField(
                       controller: _descCtrl,
@@ -214,7 +214,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                     const SizedBox(height: AppSpacing.md),
 
                     // Preferred date
-                    const _Label('Preferred date'),
+                    const _Label('Preferred date *'),
                     const SizedBox(height: AppSpacing.sm),
                     GestureDetector(
                       onTap: _pickDate,
