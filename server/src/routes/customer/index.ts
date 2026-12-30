@@ -435,7 +435,10 @@ router.post(
 // ── Media uploads ────────────────────────────────────────────────────────────
 
 function mediaUrl(req: Request, filename: string): string {
-  return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+  // Use X-Forwarded-Proto from Nginx reverse proxy; fall back to req.protocol
+  const proto = req.get('x-forwarded-proto') || req.protocol;
+  const host = req.get('x-forwarded-host') || req.get('host');
+  return `${proto}://${host}/uploads/${filename}`;
 }
 
 router.post(

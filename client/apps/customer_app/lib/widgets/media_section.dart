@@ -130,6 +130,12 @@ class _MediaSectionState extends State<MediaSection> {
   }
 }
 
+// Ensure production images always use https (server may have stored http:// URL)
+String _httpsUrl(String url) =>
+    url.startsWith('http://') && !url.contains('localhost')
+        ? 'https://${url.substring(7)}'
+        : url;
+
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail({required this.url, required this.onTap, this.onLongPress});
   final String url;
@@ -153,7 +159,7 @@ class _Thumbnail extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
           child: Image.network(
-            url,
+            _httpsUrl(url),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(
               Icons.broken_image_outlined,
@@ -218,7 +224,7 @@ class _PhotoView extends StatelessWidget {
         itemBuilder: (_, i) => InteractiveViewer(
           child: Center(
             child: Image.network(
-              urls[i],
+              _httpsUrl(urls[i]),
               fit: BoxFit.contain,
               errorBuilder: (_, __, ___) => const Icon(
                 Icons.broken_image_outlined,
