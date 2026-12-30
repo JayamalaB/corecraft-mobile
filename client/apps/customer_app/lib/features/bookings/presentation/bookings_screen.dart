@@ -95,7 +95,11 @@ class _BookingList extends StatelessWidget {
               children: [
                 SizedBox(
                   height: MediaQuery.of(context).size.height * 0.55,
-                  child: EmptyView(title: emptyTitle),
+                  child: EmptyView(
+                    icon: Icons.event_note_outlined,
+                    title: emptyTitle,
+                    message: 'Your bookings will appear here.',
+                  ),
                 ),
               ],
             )
@@ -112,6 +116,12 @@ class _BookingList extends StatelessWidget {
 class _BookingCard extends StatelessWidget {
   const _BookingCard({required this.booking});
   final BookingModel booking;
+
+  static const _shadow = BoxDecoration(
+    color: AppColors.surface,
+    borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusMd)),
+    boxShadow: [BoxShadow(color: Color(0x0D0E2A6D), blurRadius: 10, offset: Offset(0, 3))],
+  );
 
   static String _fmtDate(DateTime dt) {
     final months = ['Jan','Feb','Mar','Apr','May','Jun',
@@ -137,25 +147,42 @@ class _BookingCard extends StatelessWidget {
       onTap: () => context.push('/bookings/${booking.id}'),
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          border: Border.all(color: AppColors.border),
-        ),
+        decoration: _shadow,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryTint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.home_repair_service_outlined,
+                      color: AppColors.secondary, size: 20),
+                ),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Text(
-                    booking.service?.name ?? 'Service',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: AppColors.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        booking.service?.name ?? 'Service',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: AppColors.textPrimary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(booking.code,
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textHint,
+                              fontWeight: FontWeight.w500)),
+                    ],
                   ),
                 ),
                 StatusChip(
@@ -165,23 +192,14 @@ class _BookingCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            _InfoRow(
-              icon: Icons.confirmation_number_outlined,
-              text: booking.code,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _InfoRow(
-              icon: Icons.calendar_today_outlined,
-              text: _fmtDate(booking.scheduledAt),
-            ),
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: AppSpacing.sm),
+            _InfoRow(icon: Icons.event_outlined, text: _fmtDate(booking.scheduledAt)),
             if (booking.addressText != null) ...[
               const SizedBox(height: AppSpacing.xs),
-              _InfoRow(
-                icon: Icons.location_on_outlined,
-                text: booking.addressText!,
-              ),
+              _InfoRow(icon: Icons.location_on_outlined, text: booking.addressText!),
             ],
-            const Divider(height: AppSpacing.lg, color: AppColors.border),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -189,19 +207,24 @@ class _BookingCard extends StatelessWidget {
                   '₹${booking.total.toStringAsFixed(0)}',
                   style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      color: AppColors.primary),
+                      fontSize: 16,
+                      color: AppColors.secondary),
                 ),
                 if (booking.isCompleted && booking.paymentStatus != 'paid')
-                  const Text(
-                    'Payment pending',
-                    style: TextStyle(
-                        color: AppColors.warning,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600),
-                  ),
-                const Icon(Icons.chevron_right,
-                    color: AppColors.textSecondary, size: 20),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.warningTint,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
+                    ),
+                    child: const Text('Payment pending',
+                        style: TextStyle(
+                            color: AppColors.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600)),
+                  )
+                else
+                  const Icon(Icons.chevron_right, color: AppColors.textHint, size: 18),
               ],
             ),
           ],

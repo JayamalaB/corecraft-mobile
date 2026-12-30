@@ -192,7 +192,13 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
                   hintText: 'Provide more details about your complaint...',
+                  filled: true,
+                  fillColor: AppColors.background,
                   border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                     borderSide: const BorderSide(color: AppColors.border),
                   ),
@@ -225,7 +231,13 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
   InputDecoration _inputDecoration(IconData icon, String hint) => InputDecoration(
         hintText: hint,
         prefixIcon: Icon(icon, color: AppColors.textHint),
+        filled: true,
+        fillColor: AppColors.background,
         border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           borderSide: const BorderSide(color: AppColors.border),
         ),

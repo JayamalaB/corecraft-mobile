@@ -54,6 +54,7 @@ class _EnquiriesScreenState extends State<EnquiriesScreen> {
                             SizedBox(
                               height: MediaQuery.of(context).size.height * 0.6,
                               child: const EmptyView(
+                                icon: Icons.request_quote_outlined,
                                 title: 'No enquiries yet',
                                 message: 'Browse services and request a quote to get started.',
                               ),
@@ -96,25 +97,45 @@ class _EnquiryCard extends StatelessWidget {
       onTap: () => context.push('/quotation/${enquiry.id}'),
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusMd)),
+          boxShadow: [BoxShadow(color: Color(0x0D0E2A6D), blurRadius: 10, offset: Offset(0, 3))],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
+                Container(
+                  width: 40, height: 40,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryTint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.request_quote_outlined,
+                      color: AppColors.secondary, size: 20),
+                ),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Text(
-                    enquiry.title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: AppColors.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        enquiry.title,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: AppColors.textPrimary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(enquiry.code,
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textHint,
+                              fontWeight: FontWeight.w500)),
+                    ],
                   ),
                 ),
                 StatusChip(
@@ -124,18 +145,15 @@ class _EnquiryCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            _InfoRow(icon: Icons.confirmation_number_outlined, text: enquiry.code),
-            if (enquiry.serviceName != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              _InfoRow(icon: Icons.build_circle_outlined, text: enquiry.serviceName!),
-            ],
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: AppSpacing.sm),
+            if (enquiry.serviceName != null)
+              _InfoRow(icon: Icons.home_repair_service_outlined, text: enquiry.serviceName!),
             if (enquiry.createdAt != null) ...[
               const SizedBox(height: AppSpacing.xs),
-              _InfoRow(
-                  icon: Icons.calendar_today_outlined,
-                  text: _fmtDate(enquiry.createdAt!)),
+              _InfoRow(icon: Icons.event_outlined, text: _fmtDate(enquiry.createdAt!)),
             ],
-            const Divider(height: AppSpacing.lg, color: AppColors.border),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

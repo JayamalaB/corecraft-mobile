@@ -187,10 +187,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusMd)),
+                boxShadow: [BoxShadow(color: Color(0x0D0E2A6D), blurRadius: 10, offset: Offset(0, 3))],
               ),
               child: Row(
                 children: [
@@ -249,10 +249,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.all(Radius.circular(AppSpacing.radiusMd)),
+                boxShadow: [BoxShadow(color: Color(0x0D0E2A6D), blurRadius: 10, offset: Offset(0, 3))],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -376,11 +376,27 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text,
-        style: const TextStyle(
+    return Row(
+      children: [
+        Container(
+          width: 3, height: 16,
+          decoration: BoxDecoration(
+            color: AppColors.accent,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          text.toUpperCase(),
+          style: const TextStyle(
+            fontSize: 11,
             fontWeight: FontWeight.w700,
-            fontSize: 15,
-            color: AppColors.textPrimary));
+            letterSpacing: 0.8,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
   }
 }
 

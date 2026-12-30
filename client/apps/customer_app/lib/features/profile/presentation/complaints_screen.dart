@@ -99,6 +99,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                             SizedBox(
                               height: MediaQuery.of(context).size.height * 0.6,
                               child: const EmptyView(
+                                icon: Icons.support_agent_outlined,
                                 title: 'No complaints yet',
                                 message: 'Tap the button below to raise a complaint.',
                               ),
@@ -151,7 +152,13 @@ class _ComplaintCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        border: Border.all(color: AppColors.border),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D0E2A6D),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(

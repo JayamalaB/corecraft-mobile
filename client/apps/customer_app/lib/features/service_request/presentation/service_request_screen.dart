@@ -299,7 +299,13 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
 
   static InputDecoration _inputDec(String hint) => InputDecoration(
         hintText: hint,
+        filled: true,
+        fillColor: AppColors.background,
         border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           borderSide: const BorderSide(color: AppColors.border),
         ),
