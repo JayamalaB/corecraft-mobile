@@ -2,6 +2,7 @@
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -12,11 +13,12 @@ import '../../enquiries/enquiries_store.dart';
 import '../../help/help_sheet.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
+import '../../jobs/presentation/job_cards.dart';
 import '../../jobs/presentation/job_format.dart';
-import '../../jobs/presentation/reject_reason_sheet.dart';
 import '../../my_profile/my_profile_store.dart';
 
-/// Home tab (mock page 6): greeting, online switch, stats, new job request, today's schedule.
+/// Home tab: greeting, online switch, money stats, the next job (Call / Map / Open), shortcuts
+/// and the rest of today's jobs.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -45,6 +47,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// online get new jobs from the CoreCraft team.
   Future<void> _setOnline(bool value) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Going offline with jobs still to do: ask first (an accidental tap is easy).
+    final jobsLeft = _store.ongoing.length + _store.upcoming.length;
+    if (!value && jobsLeft > 0) {
+      final goOffline = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Go offline?'),
+          content: Text(
+            'You still have ${jobsLeft == 1 ? '1 job' : '$jobsLeft jobs'} to do. '
+            "${jobsLeft == 1 ? 'It stays' : 'They stay'} assigned to you. You just won't get new ones.",
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay online')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Go offline')),
+          ],
+        ),
+      );
+      if (goOffline != true || !mounted) return;
+    }
+    unawaited(HapticFeedback.selectionClick());
     final error = await _profileStore.setAvailable(value);
     // Online partners see new enquiries; offline ones only their own quotes.
     if (error == null) unawaited(getIt<EnquiriesStore>().load(force: true));
@@ -57,12 +79,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> _decline(Job request) async {
-    final reason = await showRejectReasonSheet(context);
-    if (reason == null) return;
-    _store.reject(request.id, reason);
-  }
-
   /// Jobs still to do today (upcoming or running), earliest first.
   List<Job> get _todaysJobs {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -70,6 +86,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .where((job) => DateUtils.isSameDay(job.start, today))
         .toList()
       ..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// The job to do now: the one in progress, else the earliest upcoming one (any day).
+  Job? get _nextJob {
+    final ongoing = _store.ongoing;
+    if (ongoing.isNotEmpty) return ongoing.first;
+    final upcoming = _store.upcoming;
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
+
+  int get _earningsToday {
+    final today = DateUtils.dateOnly(DateTime.now());
+    return _store.completed
+        .where((job) => DateUtils.isSameDay(job.completedAt, today))
+        .fold(0, (sum, job) => sum + job.earning);
   }
 
   int get _earningsThisWeek {
@@ -86,11 +117,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return times.isEmpty ? null : times.first;
   }
 
-  void _reloadAll() {
-    _profileStore.load(force: true);
-    _store.load(force: true);
-    _enquiries.load(force: true);
-  }
+  Future<void> _reloadAll() => Future.wait([
+        _profileStore.load(force: true),
+        _store.load(force: true),
+        _enquiries.load(force: true),
+      ]);
 
   String get _greeting {
     final hour = DateTime.now().hour;
@@ -108,122 +139,124 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _build(BuildContext context) {
-    final request = _store.pendingRequest;
-    final todaysJobs = _todaysJobs;
+    final next = _nextJob;
+    // Today's other jobs (the next job has its own card above).
+    final todaysJobs = _todaysJobs.where((job) => job.id != next?.id).toList();
     final me = _profileStore.profile;
     final name = me?.name ?? (_profileStore.state == MyProfileState.loading ? '…' : 'Partner');
+    final saving = _profileStore.savingAvailability;
+    final status = switch (me) {
+      null when _profileStore.state == MyProfileState.idle || _profileStore.state == MyProfileState.loading =>
+        _Availability.loading,
+      null => _Availability.unknown,
+      final p when !p.canWork => _Availability.blocked,
+      final p when p.isAvailable ?? false => _Availability.online,
+      _ => _Availability.offline,
+    };
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
+      body: Column(
         children: [
-          // Blue header with the stats card overlapping its bottom edge.
-          Stack(
-            children: [
-              Container(height: 150 + MediaQuery.paddingOf(context).top, color: AppColors.secondary),
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 0),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _greeting,
-                                style: GoogleFonts.inter(fontSize: 14, color: Colors.white.withValues(alpha: 0.85)),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                name,
-                                style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white),
-                              ),
-                            ],
-                          ),
-                        ),
-                        _OnlineSwitch(
-                          isOnline: me?.isAvailable ?? false,
-                          // Disabled until the real profile is loaded, while saving, and for
-                          // partners who can't work (e.g. suspended).
-                          onChanged: me == null || !me.canWork || _profileStore.savingAvailability ? null : _setOnline,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _StatsCard(
-                      jobsToday: todaysJobs.length,
-                      earningsThisWeek: _earningsThisWeek,
-                      rating: me?.rating ?? 0,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+          // Fixed navy header: greeting, name and the online / offline card.
+          Container(
+            width: double.infinity,
+            color: AppColors.secondary,
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 16, 20, 16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // (Partners with no record, under review or rejected never get here: AccountGate.)
-                if (_savedAt != null) ...[
-                  SavedDataBanner(savedAt: _savedAt!, onRetry: _reloadAll),
-                  const SizedBox(height: AppSpacing.md),
-                ] else if (_profileStore.state == MyProfileState.error || _store.state == JobsLoadState.error) ...[
-                  _ProfileNotice(
-                    icon: Icons.cloud_off_outlined,
-                    message: _profileStore.errorMessage ?? _store.errorMessage ?? "Couldn't load your data.",
-                    onRetry: _reloadAll,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (_profileStore.access == AccountAccess.suspended) ...[
-                  const _ProfileNotice(
-                    icon: Icons.block,
-                    message: 'Your account is suspended, so no new jobs will be assigned. '
-                        'Please contact the CoreCraft team.',
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                _QuickActions(
-                  newEnquiries: _enquiries.canQuote ? _enquiries.newEnquiries.length : 0,
-                  onEnquiries: () => context.go('/my-jobs?tab=enquiries'),
-                  onDocuments: () => context.push('/kyc?from=profile'),
-                  onAvailability: () => context.push('/availability?from=profile'),
-                  onHelp: () => showHelpSheet(context),
+                Text(
+                  _greeting,
+                  style: GoogleFonts.inter(fontSize: 14, color: Colors.white.withValues(alpha: 0.85)),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                if (request != null) ...[
-                  _JobRequestCard(
-                    // Keyed by id so a new offer gets a fresh countdown.
-                    key: ValueKey(request.id),
-                    request: request,
-                    onAccept: () => context.push('/job-request/${request.id}'),
-                    onDecline: () => _decline(request),
+                const SizedBox(height: 2),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _AvailabilityCard(
+                  status: status,
+                  saving: saving,
+                  onChanged: status == _Availability.online || status == _Availability.offline ? _setOnline : null,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _reloadAll,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                children: [
+                  if (status == _Availability.offline && !saving) ...[
+                    _OfflineBanner(onGoOnline: () => _setOnline(true)),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  _StatsCard(
+                    earningsToday: _earningsToday,
+                    earningsThisWeek: _earningsThisWeek,
+                    rating: me?.rating ?? 0,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  // (Partners with no record, under review or rejected never get here: AccountGate.)
+                  if (_savedAt != null) ...[
+                    SavedDataBanner(savedAt: _savedAt!, onRetry: _reloadAll),
+                    const SizedBox(height: AppSpacing.md),
+                  ] else if (_profileStore.state == MyProfileState.error || _store.state == JobsLoadState.error) ...[
+                    _ProfileNotice(
+                      icon: Icons.cloud_off_outlined,
+                      message: _profileStore.errorMessage ?? _store.errorMessage ?? "Couldn't load your data.",
+                      onRetry: _reloadAll,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (_profileStore.access == AccountAccess.suspended) ...[
+                    const _ProfileNotice(
+                      icon: Icons.block,
+                      message: 'Your account is suspended, so no new jobs will be assigned. '
+                          'Please contact the CoreCraft team.',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (next != null) ...[
+                    NextJobCard(job: next, onOpen: () => context.push('/job-execution/${next.id}')),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  _QuickActions(
+                    newEnquiries: _enquiries.canQuote ? _enquiries.newEnquiries.length : 0,
+                    onEnquiries: () => context.go('/my-jobs?tab=enquiries'),
+                    onDocuments: () => context.push('/kyc?from=profile'),
+                    onAvailability: () => context.push('/availability?from=profile'),
+                    onHelp: () => showHelpSheet(context),
                   ),
                   const SizedBox(height: AppSpacing.lg),
+                  SectionTitle(
+                    next != null && DateUtils.isSameDay(next.start, DateTime.now()) ? 'Later today' : "Today's schedule",
+                    actionLabel: 'All jobs',
+                    onAction: () => context.go('/my-jobs'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  if (todaysJobs.isEmpty)
+                    EmptyView(
+                      title: next == null ? 'No jobs today' : 'Nothing else today',
+                      message: next == null
+                          ? 'Jobs the CoreCraft team gives you will show up here.'
+                          : 'Your other jobs are in the Jobs tab.',
+                    )
+                  else
+                    for (var i = 0; i < todaysJobs.length; i++) ...[
+                      _ScheduleTile(
+                        job: todaysJobs[i],
+                        isNext: false, // the next job is the card above
+                        onTap: () => context.push('/job-execution/${todaysJobs[i].id}'),
+                      ),
+                      const SizedBox(height: AppSpacing.sm + 4),
+                    ],
                 ],
-                SectionTitle(
-                  "Today's schedule",
-                  actionLabel: 'All jobs',
-                  onAction: () => context.go('/my-jobs'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (todaysJobs.isEmpty)
-                  const EmptyView(title: 'No jobs today', message: 'New jobs will show up here.')
-                else
-                  for (var i = 0; i < todaysJobs.length; i++) ...[
-                    _ScheduleTile(
-                      job: todaysJobs[i],
-                      // The first job not yet started is "Next"; later ones are "Scheduled".
-                      isNext: todaysJobs[i].status == JobStatus.accepted &&
-                          !todaysJobs.take(i).any((j) => j.status == JobStatus.accepted),
-                      onTap: () => context.push('/job-execution/${todaysJobs[i].id}'),
-                    ),
-                    const SizedBox(height: AppSpacing.sm + 4),
-                  ],
-              ],
+              ),
             ),
           ),
         ],
@@ -232,40 +265,92 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-class _OnlineSwitch extends StatelessWidget {
-  const _OnlineSwitch({required this.isOnline, required this.onChanged});
+enum _Availability { loading, unknown, online, offline, blocked }
 
-  final bool isOnline;
+/// White card in the Home header: online / offline with a real switch, a spinner while
+/// saving, and a lock when the account can't take jobs (e.g. suspended).
+class _AvailabilityCard extends StatelessWidget {
+  const _AvailabilityCard({required this.status, required this.saving, required this.onChanged});
 
-  /// Null = disabled.
+  final _Availability status;
+  final bool saving;
+
+  /// Null = can't be changed now.
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final color = isOnline ? AppColors.success : AppColors.textSecondary;
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusCircle),
-        onTap: onChanged == null ? null : () => onChanged!(!isOnline),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 18, 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                isOnline ? 'Online' : 'Offline',
-                style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w600, color: color),
-              ),
-            ],
+    final online = status == _Availability.online;
+    // While saving, the profile already holds the new value.
+    final (String title, String subtitle, Color dot) = switch (status) {
+      _ when saving => (online ? 'Going online…' : 'Going offline…', 'Saving', AppColors.warning),
+      _Availability.loading => ('Checking your status…', 'One moment', AppColors.border),
+      _Availability.unknown => ("Couldn't load your status", 'Pull down to try again', AppColors.border),
+      _Availability.blocked => ('Account suspended', 'Please contact the CoreCraft team', AppColors.error),
+      _Availability.online => ("You're online", 'You can get new jobs', AppColors.success),
+      _Availability.offline => ("You're offline", 'No new jobs will be assigned', AppColors.textSecondary),
+    };
+    final Widget trailing;
+    if (saving || status == _Availability.loading) {
+      trailing = const Padding(
+        padding: EdgeInsets.all(12),
+        child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+      );
+    } else if (status == _Availability.blocked || status == _Availability.unknown) {
+      trailing = Padding(
+        padding: const EdgeInsets.all(12),
+        child: Icon(status == _Availability.blocked ? Icons.lock_outline : Icons.cloud_off_outlined, color: AppColors.textSecondary),
+      );
+    } else {
+      trailing = Switch(
+        value: online,
+        onChanged: onChanged,
+        activeThumbColor: Colors.white,
+        activeTrackColor: AppColors.success,
+      );
+    }
+    final canTap = onChanged != null && !saving;
+    return Semantics(
+      toggled: online,
+      label: title,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          onTap: canTap ? () => onChanged!(!online) : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: dot,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      if (online && !saving) BoxShadow(color: AppColors.success.withValues(alpha: 0.35), blurRadius: 0, spreadRadius: 4),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: GoogleFonts.inter(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                      ),
+                      Text(subtitle, style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                trailing,
+              ],
+            ),
           ),
         ),
       ),
@@ -273,10 +358,45 @@ class _OnlineSwitch extends StatelessWidget {
   }
 }
 
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.jobsToday, required this.earningsThisWeek, required this.rating});
+/// Orange reminder under the header while the partner is offline, with a one-tap fix.
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.onGoOnline});
 
-  final int jobsToday;
+  final VoidCallback onGoOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: AppColors.warningTint,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, color: Color(0xFFB45309), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              "You won't get new jobs while offline.",
+              style: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF8A4B00)),
+            ),
+          ),
+          TextButton(
+            onPressed: onGoOnline,
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFF8A4B00)),
+            child: Text('Go online', style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatsCard extends StatelessWidget {
+  const _StatsCard({required this.earningsToday, required this.earningsThisWeek, required this.rating});
+
+  final int earningsToday;
   final int earningsThisWeek;
   final double rating;
 
@@ -300,121 +420,11 @@ class _StatsCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md + 4),
       child: Row(
         children: [
-          stat('$jobsToday', 'Jobs today'),
+          stat(formatRupees(earningsToday), 'Earned today'),
           divider,
           stat(formatRupees(earningsThisWeek), 'This week'),
           divider,
           stat(rating.toStringAsFixed(1), 'Rating'),
-        ],
-      ),
-    );
-  }
-}
-
-/// Navy card with a live countdown to the response deadline.
-class _JobRequestCard extends StatefulWidget {
-  const _JobRequestCard({super.key, required this.request, required this.onAccept, required this.onDecline});
-
-  final Job request;
-  final VoidCallback onAccept;
-  final VoidCallback onDecline;
-
-  @override
-  State<_JobRequestCard> createState() => _JobRequestCardState();
-}
-
-class _JobRequestCardState extends State<_JobRequestCard> {
-  Timer? _ticker;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  String get _timeLeft {
-    final left = widget.request.respondBy!.difference(DateTime.now());
-    if (left.isNegative) return 'Expired';
-    return 'Respond in ${JobFormat.countdown(left)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md + 4),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const PillTag(label: 'New job request'),
-              const Spacer(),
-              Text(
-                _timeLeft,
-                style: GoogleFonts.inter(fontSize: 14, color: Colors.white.withValues(alpha: 0.85)),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            widget.request.title,
-            style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${JobFormat.day(widget.request.start)} · ${JobFormat.partOfDay(widget.request.start)} · '
-            '${widget.request.city} · ${widget.request.distanceKm} km',
-            style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withValues(alpha: 0.8)),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: widget.onAccept,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.accent,
-                      foregroundColor: AppColors.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
-                      textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('View and accept'),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm + 4),
-              Expanded(
-                flex: 2,
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: widget.onDecline,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                      minimumSize: Size.zero,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusMd)),
-                      textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('Decline'),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );

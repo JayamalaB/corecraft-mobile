@@ -34,6 +34,9 @@ class EarningsScreen extends StatefulWidget {
 class _EarningsScreenState extends State<EarningsScreen> {
   _Range _range = _Range.week;
 
+  /// Bottom list: completed jobs of the period, or every payout from CoreCraft.
+  bool _showPayouts = false;
+
   /// 0 = this week/month, -1 = the one before, and so on.
   int _offset = 0;
 
@@ -109,9 +112,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
         final summary = store.summary;
 
         return Scaffold(
-          body: ListView(
-            padding: EdgeInsets.zero,
+          body: Column(
             children: [
+              // Fixed: title, Week / Month, the period arrows and its total.
               _Header(
                 range: _range,
                 onRangeChanged: (range) => setState(() {
@@ -120,80 +123,110 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 }),
                 periodLabel: _periodLabel(start, end),
                 total: total,
-                bars: _bars(jobs, start, end),
                 onPrevious: () => setState(() => _offset--),
                 onNext: _offset < 0 ? () => setState(() => _offset++) : null,
               ),
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.md + 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (store.savedAt != null) ...[
-                      SavedDataBanner(savedAt: store.savedAt!, onRetry: () => store.load(force: true)),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (store.state == JobsLoadState.error) ...[
-                      Text(
-                        store.errorMessage ?? "Couldn't load your earnings.",
-                        style: GoogleFonts.inter(fontSize: 14, color: AppColors.error),
-                      ),
-                      TextButton(onPressed: () => store.load(force: true), child: const Text('Try again')),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: summary != null
-                              ? _AmountCard(label: 'Paid out to you', amount: summary.paidOut, color: const Color(0xFF15803D))
-                              : _AmountCard(label: 'Received', amount: received, color: const Color(0xFF15803D)),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: summary != null
-                              ? _AmountCard(label: 'Still to be paid', amount: summary.owed, color: const Color(0xFFB45309))
-                              : _AmountCard(label: 'Pending', amount: total - received, color: const Color(0xFFB45309)),
-                        ),
-                      ],
-                    ),
-                    if (summary != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'All time · after CoreCraft commission and refunds',
-                        style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textSecondary),
-                      ),
-                    ],
-                    if (jobs.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      SectionTitle('This ${_range == _Range.week ? 'week' : 'month'} in detail'),
-                      const SizedBox(height: AppSpacing.sm + 4),
-                      _BreakdownCard(breakdown: PeriodBreakdown.of(jobs)),
-                    ],
-                    const SizedBox(height: AppSpacing.lg),
-                    const SectionTitle('Earnings history'),
-                    const SizedBox(height: AppSpacing.sm + 4),
-                    if (jobs.isEmpty)
-                      PartnerCard(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Text(
-                          'No completed jobs in this ${_range == _Range.week ? 'week' : 'month'}.',
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textSecondary),
-                        ),
-                      )
-                    else
-                      PartnerCard(
-                        padding: EdgeInsets.zero,
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => store.load(force: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    children: [
+                      // Same navy as the header, so it looks like one block until you scroll.
+                      _ChartBand(bars: _bars(jobs, start, end)),
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md + 4),
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (var i = 0; i < jobs.length; i++) ...[
-                              if (i > 0) const Divider(height: 1, color: AppColors.border),
-                              _HistoryRow(job: jobs[i], onTap: () => context.push('/job-execution/${jobs[i].id}')),
+                            if (store.savedAt != null) ...[
+                              SavedDataBanner(savedAt: store.savedAt!, onRetry: () => store.load(force: true)),
+                              const SizedBox(height: AppSpacing.md),
                             ],
+                            if (store.state == JobsLoadState.error) ...[
+                              Text(
+                                store.errorMessage ?? "Couldn't load your earnings.",
+                                style: GoogleFonts.inter(fontSize: 14, color: AppColors.error),
+                              ),
+                              TextButton(onPressed: () => store.load(force: true), child: const Text('Try again')),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: summary != null
+                                      ? _AmountCard(label: 'Paid out to you', amount: summary.paidOut, color: const Color(0xFF15803D))
+                                      : _AmountCard(label: 'Received', amount: received, color: const Color(0xFF15803D)),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: summary != null
+                                      ? _AmountCard(label: 'Still to be paid', amount: summary.owed, color: const Color(0xFFB45309))
+                                      : _AmountCard(label: 'Pending', amount: total - received, color: const Color(0xFFB45309)),
+                                ),
+                              ],
+                            ),
+                            if (summary != null) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'All time · after CoreCraft commission and refunds',
+                                style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textSecondary),
+                              ),
+                            ],
+                            if (jobs.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.lg),
+                              SectionTitle('This ${_range == _Range.week ? 'week' : 'month'} in detail'),
+                              const SizedBox(height: AppSpacing.sm + 4),
+                              _BreakdownCard(breakdown: PeriodBreakdown.of(jobs)),
+                            ],
+                            const SizedBox(height: AppSpacing.lg),
+                            const SectionTitle('Earnings history'),
+                            const SizedBox(height: AppSpacing.sm + 4),
+                            if (summary != null) ...[
+                              SegmentedButton<bool>(
+                                segments: [
+                                  ButtonSegment(value: false, label: Text('Jobs (${jobs.length})'), icon: const Icon(Icons.work_outline)),
+                                  ButtonSegment(
+                                    value: true,
+                                    label: Text('Payouts (${summary.payouts.length})'),
+                                    icon: const Icon(Icons.account_balance_wallet_outlined),
+                                  ),
+                                ],
+                                selected: {_showPayouts},
+                                showSelectedIcon: false,
+                                onSelectionChanged: (v) => setState(() => _showPayouts = v.first),
+                              ),
+                              const SizedBox(height: AppSpacing.sm + 4),
+                            ],
+                            if (summary != null && _showPayouts)
+                              _PayoutList(payouts: summary.payouts, total: summary.paidOut)
+                            else if (jobs.isEmpty)
+                              PartnerCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                child: Text(
+                                  'No completed jobs in this ${_range == _Range.week ? 'week' : 'month'}.',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textSecondary),
+                                ),
+                              )
+                            else
+                              PartnerCard(
+                                padding: EdgeInsets.zero,
+                                child: Column(
+                                  children: [
+                                    for (var i = 0; i < jobs.length; i++) ...[
+                                      if (i > 0) const Divider(height: 1, color: AppColors.border),
+                                      _HistoryRow(job: jobs[i], onTap: () => context.push('/job-execution/${jobs[i].id}')),
+                                    ],
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -210,7 +243,6 @@ class _Header extends StatelessWidget {
     required this.onRangeChanged,
     required this.periodLabel,
     required this.total,
-    required this.bars,
     required this.onPrevious,
     required this.onNext,
   });
@@ -219,17 +251,16 @@ class _Header extends StatelessWidget {
   final ValueChanged<_Range> onRangeChanged;
   final String periodLabel;
   final int total;
-  final List<_Bar> bars;
   final VoidCallback onPrevious;
   final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
-    final maxAmount = bars.fold(0, (max, b) => b.amount > max ? b.amount : max);
     final white85 = Colors.white.withValues(alpha: 0.85);
     return Container(
+      width: double.infinity,
       color: AppColors.secondary,
-      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 20),
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -256,7 +287,27 @@ class _Header extends StatelessWidget {
             formatRupees(total),
             style: GoogleFonts.poppins(fontSize: 30, fontWeight: FontWeight.w700, color: Colors.white, height: 1.1),
           ),
-          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    );
+  }
+}
+
+/// The period's bar chart on a navy strip, first in the scrolling list.
+class _ChartBand extends StatelessWidget {
+  const _ChartBand({required this.bars});
+
+  final List<_Bar> bars;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxAmount = bars.fold(0, (max, b) => b.amount > max ? b.amount : max);
+    final white85 = Colors.white.withValues(alpha: 0.85);
+    return Container(
+      color: AppColors.secondary,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      child: Column(
+        children: [
           SizedBox(
             height: 110,
             child: Row(
@@ -504,6 +555,86 @@ class _HistoryRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Every payout from the CoreCraft team (all time), newest first.
+class _PayoutList extends StatelessWidget {
+  const _PayoutList({required this.payouts, required this.total});
+
+  final List<Payout> payouts;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    if (payouts.isEmpty) {
+      return PartnerCard(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Text(
+          'No payouts yet. When the CoreCraft team sends you money, it shows here with the date and reference.',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(fontSize: 14.5, height: 1.4, color: AppColors.textSecondary),
+        ),
+      );
+    }
+    return PartnerCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+            child: Row(
+              children: [
+                Expanded(child: Text('Total paid to you', style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary))),
+                Text(
+                  formatRupees(total),
+                  style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: const Color(0xFF15803D)),
+                ),
+              ],
+            ),
+          ),
+          for (final p in payouts) ...[
+            const Divider(height: 1, color: AppColors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(color: AppColors.successTint, shape: BoxShape.circle),
+                    child: const Icon(Icons.south_west, size: 20, color: Color(0xFF15803D)),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          p.paidAt == null ? p.methodLabel : '${JobFormat.day(p.paidAt!)} ${p.paidAt!.year} · ${p.methodLabel}',
+                          style: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                        ),
+                        if (p.reference != null && p.reference!.trim().isNotEmpty)
+                          Text(
+                            'Ref ${p.reference}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    formatRupees(p.amount),
+                    style: GoogleFonts.poppins(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

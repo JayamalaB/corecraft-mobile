@@ -197,11 +197,12 @@ enum DocumentStatus { pending, approved, rejected }
 
 /// One KYC document from the partner's record: { docType, number, fileUrl, status }.
 class ProfileDocument {
-  const ProfileDocument({required this.type, this.number, this.status = DocumentStatus.pending});
+  const ProfileDocument({required this.type, this.number, this.status = DocumentStatus.pending, this.fileUrl});
 
   factory ProfileDocument.fromJson(Map<String, dynamic> json) => ProfileDocument(
         type: (json['docType'] as String? ?? '').trim(),
         number: json['number'] as String?,
+        fileUrl: (json['fileUrl'] as String?)?.trim().isEmpty ?? true ? null : (json['fileUrl'] as String).trim(),
         status: switch ((json['status'] as String? ?? '').toLowerCase()) {
           'approved' || 'verified' => DocumentStatus.approved,
           'rejected' => DocumentStatus.rejected,
@@ -215,6 +216,14 @@ class ProfileDocument {
   /// Masked by the server, e.g. "••••9012".
   final String? number;
   final DocumentStatus status;
+
+  /// Full link to the photo/PDF (admin panel upload or the partner's own), or null.
+  final String? fileUrl;
+
+  bool get hasFile => fileUrl != null;
+
+  /// True for a PDF (shown as a file, not as a picture).
+  bool get isPdf => fileUrl?.toLowerCase().endsWith('.pdf') ?? false;
 
   static const _names = {
     // The two types the admin panel uses today (checked in Compass, 24 Dec).

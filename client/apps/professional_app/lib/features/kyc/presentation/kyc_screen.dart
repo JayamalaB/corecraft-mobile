@@ -1,11 +1,14 @@
 ﻿import 'package:design_system/design_system.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/contact_links.dart';
 import '../../../shared/widgets/partner_ui.dart';
+import '../../documents/document_upload.dart';
 import '../../my_profile/my_profile_store.dart';
 import '../../registration/data/registration_demo_data.dart';
 import '../../registration/domain/registration_draft.dart';
@@ -19,7 +22,7 @@ class KycScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     // Opened from Profile with the real record loaded: show the real documents (read only).
     final me = getIt<MyProfileStore>().profile;
-    if (isEditingFromProfile(context) && me != null) return _MyDocumentsView(documents: me.documents);
+    if (isEditingFromProfile(context) && me != null) return const _MyDocumentsView();
 
     final draft = getIt<RegistrationDraft>();
     return ListenableBuilder(
@@ -84,66 +87,242 @@ class KycScreen extends StatelessWidget {
   }
 }
 
-/// The partner's real KYC documents and their review status, as the CoreCraft team
-/// recorded them in the admin panel. Read only.
-// TODO(uploads): add/replace documents via the admin API (POST /api/files) once agreed.
+/// The partner's real documents and their review status, with **Add photo / Replace** and
+/// **Add a document**. Files go to our server; the document's fileUrl gets the full link and
+/// it waits for the CoreCraft team's check again ("Changed documents need approval again").
 // TODO(bank): the database has no payout bank/UPI field yet (guide section 7).
-class _MyDocumentsView extends StatelessWidget {
-  const _MyDocumentsView({required this.documents});
+class _MyDocumentsView extends StatefulWidget {
+  const _MyDocumentsView();
 
-  final List<ProfileDocument> documents;
+  @override
+  State<_MyDocumentsView> createState() => _MyDocumentsViewState();
+}
+
+class _MyDocumentsViewState extends State<_MyDocumentsView> {
+  final MyProfileStore _store = getIt<MyProfileStore>();
+  late final DocumentsApi _api = DocumentsApi(getIt<Dio>());
+
+  /// The document whose photo is being sent, and how far (0.0 … 1.0).
+  String? _uploadingType;
+  double _progress = 0;
+  bool _adding = false;
+
+  bool get _busy => _uploadingType != null || _adding;
+
+  Future<void> _upload(ProfileDocument doc) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (doc.status == DocumentStatus.approved) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Replace ${doc.title}?'),
+          content: const Text(
+            'This document is verified. A new photo will be checked again by the CoreCraft team before it counts.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Replace')),
+          ],
+        ),
+      );
+      if (replace != true || !mounted) return;
+    }
+    final file = await pickDocumentPhoto(context, title: doc.hasFile ? 'New photo: ${doc.title}' : 'Photo: ${doc.title}');
+    if (file == null || !mounted) return;
+    setState(() {
+      _uploadingType = doc.type;
+      _progress = 0;
+    });
+    final error = await _api.uploadFile(doc.type, file, onProgress: (p) {
+      if (mounted) setState(() => _progress = p);
+    });
+    if (error == null) await _store.load(force: true);
+    if (!mounted) return;
+    setState(() => _uploadingType = null);
+    messenger.showSnackBar(SnackBar(content: Text(error ?? '${doc.title} sent. Our team will check it.')));
+  }
+
+  Future<void> _addDocument(Set<String> usedTypes) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final free = {for (final e in kDocumentTypes.entries) if (!usedTypes.contains(e.key)) e.key: e.value};
+    final picked = await showModalBottomSheet<(String, String)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _AddDocumentSheet(types: free),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _adding = true);
+    final error = await _api.add(picked.$1, picked.$2);
+    if (error == null) await _store.load(force: true);
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    // Straight on to its photo (one flow, fewer taps).
+    for (final doc in _store.profile?.documents ?? const <ProfileDocument>[]) {
+      if (doc.type == picked.$1) return _upload(doc);
+    }
+  }
+
+  Future<void> _view(ProfileDocument doc) async {
+    final link = Uri.tryParse(doc.fileUrl ?? '');
+    if (link == null) return;
+    if (doc.isPdf) {
+      final messenger = ScaffoldMessenger.of(context);
+      if (!await ContactLinks.open(link)) {
+        messenger.showSnackBar(const SnackBar(content: Text('Could not open the file on this phone')));
+      }
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(doc.title, style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+              trailing: IconButton(
+                tooltip: 'Close',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(dialogContext),
+              ),
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                child: Image.network(
+                  link.toString(),
+                  fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) => progress == null
+                      ? child
+                      : const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()),
+                  errorBuilder: (context, _, __) => const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Text('Could not load the photo. Check your internet and try again.'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        children: [
-          StepHeader(
-            title: 'My documents',
-            onBack: context.canPop() ? () => context.pop() : null,
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-              children: [
-                if (documents.isEmpty)
-                  const EmptyView(
-                    icon: Icons.folder_open_outlined,
-                    title: 'No documents yet',
-                    message: 'The CoreCraft team adds your documents after checking them.',
-                  )
-                else
-                  PartnerCard(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (final (index, doc) in documents.indexed) ...[
-                          if (index > 0) const Divider(height: 1),
-                          _DocumentRow(doc: doc),
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final documents = _store.profile?.documents ?? const <ProfileDocument>[];
+        final usedTypes = documents.map((d) => d.type).toSet();
+        final canAdd = kDocumentTypes.keys.any((t) => !usedTypes.contains(t));
+        return Scaffold(
+          body: Column(
+            children: [
+              StepHeader(
+                title: 'My documents',
+                onBack: context.canPop() ? () => context.pop() : null,
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryTint,
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.shield_outlined, color: AppColors.secondary),
+                          const SizedBox(width: AppSpacing.sm + 4),
+                          Expanded(
+                            child: Text(
+                              'Add a clear photo of each document. Our team checks them before they count. '
+                              'New or changed documents are checked again.',
+                              style: GoogleFonts.inter(fontSize: 14, height: 1.45, color: AppColors.secondary),
+                            ),
+                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'To add or change a document, please contact the CoreCraft team. '
-                  'Uploading from the app is coming soon.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 13.5, height: 1.45, color: AppColors.textSecondary),
+                    const SizedBox(height: AppSpacing.md + 4),
+                    if (documents.isEmpty)
+                      const EmptyView(
+                        icon: Icons.folder_open_outlined,
+                        title: 'No documents yet',
+                        message: 'Add your ID documents so the CoreCraft team can verify you.',
+                      )
+                    else
+                      PartnerCard(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            for (final (index, doc) in documents.indexed) ...[
+                              if (index > 0) const Divider(height: 1),
+                              _DocumentRow(
+                                doc: doc,
+                                uploading: _uploadingType == doc.type,
+                                progress: _progress,
+                                onUpload: _busy ? null : () => _upload(doc),
+                                onView: doc.hasFile ? () => _view(doc) : null,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    if (canAdd) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _addDocument(usedTypes),
+                        icon: _adding
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.add),
+                        label: const Text('Add a document'),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'JPG or PNG photos, up to 5 MB each.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 class _DocumentRow extends StatelessWidget {
-  const _DocumentRow({required this.doc});
+  const _DocumentRow({
+    required this.doc,
+    required this.uploading,
+    required this.progress,
+    required this.onUpload,
+    required this.onView,
+  });
 
   final ProfileDocument doc;
+  final bool uploading;
+  final double progress;
+
+  /// Null while another upload is running.
+  final VoidCallback? onUpload;
+
+  /// Null when there is no photo yet.
+  final VoidCallback? onView;
 
   @override
   Widget build(BuildContext context) {
@@ -153,8 +332,27 @@ class _DocumentRow extends StatelessWidget {
       DocumentStatus.rejected => ('Not accepted', AppColors.error, AppColors.error.withValues(alpha: 0.1), Icons.error_outline),
       DocumentStatus.pending => ('Under verification', amber, AppColors.warningTint, Icons.hourglass_top_rounded),
     };
+    final Widget trailing;
+    if (uploading) {
+      trailing = SizedBox(
+        width: 72,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(value: progress > 0 ? progress : null),
+            const SizedBox(height: 4),
+            Text('Sending ${(progress * 100).round()}%', style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textSecondary)),
+          ],
+        ),
+      );
+    } else {
+      trailing = TextButton(
+        onPressed: onUpload,
+        child: Text(doc.hasFile ? 'Replace' : 'Add photo'),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
       child: Row(
         children: [
           Container(
@@ -177,8 +375,90 @@ class _DocumentRow extends StatelessWidget {
                   [if (doc.number != null && doc.number!.isNotEmpty) doc.number!, label].join(' · '),
                   style: GoogleFonts.inter(fontSize: 13.5, color: color),
                 ),
+                const SizedBox(height: 2),
+                if (onView != null)
+                  InkWell(
+                    onTap: onView,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(doc.isPdf ? Icons.picture_as_pdf_outlined : Icons.image_outlined, size: 16, color: AppColors.secondary),
+                        const SizedBox(width: 4),
+                        Text(
+                          doc.isPdf ? 'File added · View' : 'Photo added · View',
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.secondary),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text('No photo yet', style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary)),
               ],
             ),
+          ),
+          trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Pick a document type and type its number.
+class _AddDocumentSheet extends StatefulWidget {
+  const _AddDocumentSheet({required this.types});
+
+  /// docType → label, only the types the partner doesn't have yet.
+  final Map<String, String> types;
+
+  @override
+  State<_AddDocumentSheet> createState() => _AddDocumentSheetState();
+}
+
+class _AddDocumentSheetState extends State<_AddDocumentSheet> {
+  late String _type = widget.types.keys.first;
+  final _number = TextEditingController();
+
+  @override
+  void dispose() {
+    _number.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = _number.text.trim().length >= 3;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Add a document',
+            style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.primary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          DropdownButtonFormField<String>(
+            initialValue: _type,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Document'),
+            items: [
+              for (final e in widget.types.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => _type = v ?? _type),
+          ),
+          const SizedBox(height: AppSpacing.sm + 4),
+          TextField(
+            controller: _number,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: [LengthLimitingTextInputFormatter(40)],
+            decoration: const InputDecoration(labelText: 'Document number', hintText: 'As it is on the card'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          PartnerButton(
+            label: 'Next: add its photo',
+            onPressed: valid ? () => Navigator.pop(context, (_type, _number.text.trim())) : null,
           ),
         ],
       ),

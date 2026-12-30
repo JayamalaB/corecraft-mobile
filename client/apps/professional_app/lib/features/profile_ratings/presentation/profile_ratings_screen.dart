@@ -77,64 +77,98 @@ class ProfileRatingsScreen extends StatelessWidget {
 
   Widget _buildFor(BuildContext context, PartnerProfile profile, MyProfile? me) {
     return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
+      body: Column(
         children: [
+          // Fixed header: photo initials, name, verified badge.
           _ProfileHeader(profile: profile),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (me != null) ...[
-                  _MyDetailsCard(me: me),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => getIt<MyProfileStore>().load(force: true),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  if (me != null) ...[
+                    _MyDetailsCard(me: me),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  _RatingSummary(profile: profile),
                   const SizedBox(height: AppSpacing.lg),
-                ],
-                _RatingSummary(profile: profile),
-                const SizedBox(height: AppSpacing.lg),
-                const SectionTitle('Recent reviews'),
-                const SizedBox(height: AppSpacing.sm),
-                if (profile.recentReviews.isEmpty) ...[
-                  Text(
-                    'No reviews yet. They appear here after customers rate your work.',
-                    style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary),
+                  SectionTitle(
+                    'Recent reviews',
+                    actionLabel: profile.recentReviews.length > 2 ? 'See all' : null,
+                    onAction: profile.recentReviews.length > 2 ? () => context.push('/reviews') : null,
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                for (final review in profile.recentReviews) ...[
-                  _ReviewCard(review: review),
-                  const SizedBox(height: AppSpacing.sm + 4),
-                ],
-                const SizedBox(height: AppSpacing.xs),
-                PartnerCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      _MenuRow(
-                        label: me != null ? 'My skills and area' : 'Skills and service area',
-                        onTap: () => context.push('/skills-area?from=profile'),
-                      ),
-                      const Divider(height: 1),
-                      _MenuRow(label: 'Availability', onTap: () => context.push('/availability?from=profile')),
-                      const Divider(height: 1),
-                      _MenuRow(
-                        // Real records only have documents (no bank account field yet).
-                        label: me != null ? 'My documents' : 'Documents and bank account',
-                        onTap: () => context.push('/kyc?from=profile'),
-                      ),
-                      const Divider(height: 1),
-                      _MenuRow(label: 'Help and support', icon: Icons.support_agent, onTap: () => showHelpSheet(context)),
-                      const Divider(height: 1),
-                      _MenuRow(
-                        label: 'Log out',
-                        icon: Icons.logout,
-                        color: AppColors.error,
-                        onTap: () => _confirmLogout(context),
-                      ),
-                    ],
+                  const SizedBox(height: AppSpacing.sm),
+                  if (profile.recentReviews.isEmpty) ...[
+                    Text(
+                      'No reviews yet. They appear here after customers rate your work.',
+                      style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  for (final review in profile.recentReviews.take(2)) ...[
+                    _ReviewCard(review: review),
+                    const SizedBox(height: AppSpacing.sm + 4),
+                  ],
+                  const SizedBox(height: AppSpacing.xs),
+                  const _GroupLabel('My work'),
+                  PartnerCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        _MenuRow(
+                          label: me != null ? 'My skills and area' : 'Skills and service area',
+                          icon: Icons.handyman_outlined,
+                          onTap: () => context.push('/skills-area?from=profile'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuRow(
+                          label: 'Work hours',
+                          icon: Icons.schedule,
+                          onTap: () => context.push('/availability?from=profile'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuRow(
+                          label: 'My documents',
+                          icon: Icons.description_outlined,
+                          onTap: () => context.push('/kyc?from=profile'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuRow(
+                          label: 'Reviews',
+                          icon: Icons.star_outline,
+                          onTap: () => context.push('/reviews'),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+                  const _GroupLabel('Support and app'),
+                  PartnerCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        _MenuRow(label: 'Help and support', icon: Icons.support_agent, onTap: () => showHelpSheet(context)),
+                        const Divider(height: 1),
+                        _MenuRow(
+                          label: 'Settings and policies',
+                          icon: Icons.settings_outlined,
+                          onTap: () => context.push('/settings'),
+                        ),
+                        const Divider(height: 1),
+                        _MenuRow(
+                          label: 'Log out',
+                          icon: Icons.logout,
+                          color: AppColors.error,
+                          chevron: false,
+                          onTap: () => _confirmLogout(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -152,15 +186,16 @@ class _ProfileHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: AppColors.secondary,
-      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 20, 20, 24),
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 16, 20, 16),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 36,
+            radius: 26,
             backgroundColor: AppColors.primary,
             child: Text(
               profile.initials,
-              style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white),
+              style: GoogleFonts.poppins(fontSize: 19, fontWeight: FontWeight.w600, color: Colors.white),
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -170,9 +205,11 @@ class _ProfileHeader extends StatelessWidget {
               children: [
                 Text(
                   profile.name,
-                  style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(fontSize: 19, fontWeight: FontWeight.w600, color: Colors.white),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 if (profile.isVerified)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -193,34 +230,6 @@ class _ProfileHeader extends StatelessWidget {
                     ),
                   ),
               ],
-            ),
-          ),
-          Material(
-            color: Colors.white.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              // TODO(phase-4): open the notifications list.
-              onTap: () {},
-              child: SizedBox.square(
-                dimension: 48,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Icon(Icons.notifications_none, color: Colors.white),
-                    if (profile.hasUnreadNotifications)
-                      Positioned(
-                        top: 12,
-                        right: 13,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ),
           ),
         ],
@@ -347,24 +356,25 @@ class _ReviewCard extends StatelessWidget {
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.label, required this.onTap, this.icon, this.color});
+  const _MenuRow({required this.label, required this.onTap, this.icon, this.color, this.chevron = true});
 
   final String label;
   final VoidCallback onTap;
   final IconData? icon;
   final Color? color;
+  final bool chevron;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      leading: icon != null ? Icon(icon, color: color) : null,
+      leading: icon != null ? Icon(icon, color: color ?? AppColors.secondary) : null,
       title: Text(
         label,
         style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w500, color: color ?? AppColors.textPrimary),
       ),
-      trailing: icon == null ? const Icon(Icons.chevron_right, color: AppColors.textSecondary) : null,
+      trailing: chevron ? const Icon(Icons.chevron_right, color: AppColors.textSecondary) : null,
     );
   }
 }
@@ -444,6 +454,65 @@ class _MyDetailsCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Small grey heading above a group of menu rows ("MY WORK").
+class _GroupLabel extends StatelessWidget {
+  const _GroupLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
+        child: Text(
+          text.toUpperCase(),
+          style: GoogleFonts.inter(fontSize: 12.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+        ),
+      );
+}
+
+/// All reviews (the latest 20 visible ones from the server) with the star breakdown.
+class ReviewsScreen extends StatelessWidget {
+  const ReviewsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = getIt<MyProfileStore>();
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final profile = ProfileRatingsScreen._merge(store.profile, store.ratings);
+        return Scaffold(
+          body: Column(
+            children: [
+              StepHeader(title: 'Reviews', onBack: () => context.pop()),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => store.load(force: true),
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      _RatingSummary(profile: profile),
+                      const SizedBox(height: AppSpacing.lg),
+                      if (profile.recentReviews.isEmpty)
+                        Text(
+                          'No reviews yet. They appear here after customers rate your work.',
+                          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary),
+                        ),
+                      for (final review in profile.recentReviews) ...[
+                        _ReviewCard(review: review),
+                        const SizedBox(height: AppSpacing.sm + 4),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

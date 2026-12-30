@@ -72,6 +72,9 @@ class _AccountGateState extends State<AccountGate> {
           onCheckAgain: () => _store.load(force: true),
           onLogOut: () => signOut(context),
           onJoin: () => context.go('/join'),
+          // Under review / not approved: add or fix document photos (My documents).
+          onDocuments: () => context.push('/kyc?from=profile'),
+          missingPhotos: _store.profile?.documents.where((d) => !d.hasFile).length ?? 0,
         ),
     };
   }
@@ -85,6 +88,8 @@ class AccountStatusView extends StatelessWidget {
     required this.onCheckAgain,
     required this.onLogOut,
     this.onJoin,
+    this.onDocuments,
+    this.missingPhotos = 0,
     this.checking = false,
   });
 
@@ -94,6 +99,12 @@ class AccountStatusView extends StatelessWidget {
 
   /// Opens the join form; shown only to numbers without a partner account.
   final VoidCallback? onJoin;
+
+  /// Opens My documents (add or replace photos); shown while under review or not approved.
+  final VoidCallback? onDocuments;
+
+  /// How many of the partner's documents have no photo yet.
+  final int missingPhotos;
   final bool checking;
 
   @override
@@ -140,6 +151,21 @@ class AccountStatusView extends StatelessWidget {
                 style: GoogleFonts.inter(fontSize: 15, height: 1.5, color: AppColors.textSecondary),
               ),
               const Spacer(flex: 3),
+              if (onDocuments != null && (access == AccountAccess.underReview || access == AccountAccess.rejected)) ...[
+                if (missingPhotos > 0) ...[
+                  Text(
+                    missingPhotos == 1
+                        ? '1 document has no photo yet. Add it so the team can check it faster.'
+                        : '$missingPhotos documents have no photo yet. Add them so the team can check them faster.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFFB45309)),
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  PartnerButton(label: 'Add document photos', orange: true, onPressed: onDocuments),
+                ] else
+                  OutlinedButton(onPressed: onDocuments, child: const Text('My documents')),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               if (access == AccountAccess.notRegistered && onJoin != null) ...[
                 PartnerButton(label: 'Join CoreCraft as a partner', orange: true, onPressed: onJoin),
                 const SizedBox(height: AppSpacing.sm),

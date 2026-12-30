@@ -13,6 +13,9 @@ import '../../jobs/presentation/job_format.dart';
 
 const _stepLabels = ['Accepted', 'On the way', 'In progress', 'Completed'];
 
+/// Real bookings have 3 steps (admin team's flow: assigned → in_progress → completed).
+const _liveStepLabels = ['Assigned', 'In progress', 'Completed'];
+
 /// One accepted job (mock page 8): status steps, customer, work checklist, photos,
 /// and the button that moves the job to its next status.
 class JobExecutionScreen extends StatelessWidget {
@@ -50,15 +53,17 @@ class JobExecutionScreen extends StatelessWidget {
                 title: job.title,
                 subtitle: JobFormat.caseLine(job),
                 onBack: close,
-                totalSteps: 4,
-                currentStep: _stepFor(job.status),
-                stepLabels: _stepLabels,
+                totalSteps: store.isLive ? 3 : 4,
+                currentStep: store.isLive ? _liveStepFor(job.status) : _stepFor(job.status),
+                stepLabels: store.isLive ? _liveStepLabels : _stepLabels,
               ),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.all(AppSpacing.md + 4),
                   children: [
                     _CustomerCard(job: job),
+                    const SizedBox(height: AppSpacing.md),
+                    _JobInfoCard(job: job),
                     const SizedBox(height: AppSpacing.md),
                     if (job.status == JobStatus.completed) ...[
                       _CompletedBanner(job: job),
@@ -134,6 +139,13 @@ class JobExecutionScreen extends StatelessWidget {
       },
     );
   }
+
+  /// How many of the 3 step bars are filled (real bookings).
+  static int _liveStepFor(JobStatus status) => switch (status) {
+        JobStatus.completed => 3,
+        JobStatus.inProgress || JobStatus.onTheWay => 2,
+        _ => 1,
+      };
 
   /// How many of the 4 step bars are filled.
   static int _stepFor(JobStatus status) => switch (status) {
@@ -524,6 +536,54 @@ class _DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Money and the customer's note: so the partner knows whether to collect cash.
+class _JobInfoCard extends StatelessWidget {
+  const _JobInfoCard({required this.job});
+
+  final Job job;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = job.requirements['Customer note'];
+    final paid = job.paymentMode == PaymentMode.paidOnline;
+    Widget row(IconData icon, String label, String value, {Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: color ?? AppColors.secondary),
+              const SizedBox(width: AppSpacing.sm + 4),
+              SizedBox(
+                width: 96,
+                child: Text(label, style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary)),
+              ),
+              Expanded(
+                child: Text(
+                  value,
+                  style: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w600, color: color ?? AppColors.textPrimary),
+                ),
+              ),
+            ],
+          ),
+        );
+    return PartnerCard(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Column(
+        children: [
+          row(Icons.receipt_long_outlined, 'Job value', formatRupees(job.amount)),
+          row(
+            paid ? Icons.check_circle_outline : Icons.payments_outlined,
+            'Payment',
+            paid ? 'Customer paid online' : 'Not paid yet: collect ${formatRupees(job.amount)} after the job',
+            color: paid ? const Color(0xFF15803D) : const Color(0xFF8A4B00),
+          ),
+          if (note != null && note.trim().isNotEmpty) row(Icons.sticky_note_2_outlined, 'Customer note', note),
+        ],
+      ),
+    );
+  }
 }
 
 class _CompletedBanner extends StatelessWidget {

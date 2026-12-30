@@ -282,7 +282,7 @@ class _JoinScreenState extends State<JoinScreen> {
       const FieldLabel('ID documents'),
       const _Note(
         'Our team checks your documents before you start getting jobs. '
-        'Type the number as it is on the card. Photos can be added later with the CoreCraft team.',
+        'Type the number as it is on the card. On the next screen you can add a photo of each document.',
       ),
       const SizedBox(height: AppSpacing.md),
       for (final doc in _store.documents)

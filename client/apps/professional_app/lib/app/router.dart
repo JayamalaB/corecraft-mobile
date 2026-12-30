@@ -8,12 +8,12 @@ import '../features/availability/presentation/availability_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/earnings/presentation/earnings_screen.dart';
 import '../features/job_execution/presentation/job_execution_screen.dart';
-import '../features/job_request/presentation/job_request_screen.dart';
 import '../features/join/join_screen.dart';
 import '../features/kyc/presentation/kyc_screen.dart';
 import '../features/login/presentation/login_screen.dart';
 import '../features/my_jobs/presentation/my_jobs_screen.dart';
 import '../features/profile_ratings/presentation/profile_ratings_screen.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/skills_area/presentation/skills_area_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
 
@@ -49,8 +49,17 @@ final GoRouter professionalRouter = GoRouter(
       builder: (_, __) => const AvailabilityScreen(),
     ),
     GoRoute(
-      path: '/job-request/:id',
-      builder: (_, state) => JobRequestScreen(jobId: state.pathParameters['id']!),
+      path: '/reviews',
+      builder: (_, __) => const ReviewsScreen(),
+    ),
+    GoRoute(
+      path: '/settings',
+      builder: (_, __) => const SettingsScreen(),
+    ),
+    GoRoute(
+      // Terms, Privacy, Cancellation, Refund: the admin panel's content pages.
+      path: '/page/:key',
+      builder: (_, state) => ContentPageScreen(pageKey: state.pathParameters['key']!),
     ),
     GoRoute(
       path: '/job-execution/:id',

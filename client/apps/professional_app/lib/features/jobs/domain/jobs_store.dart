@@ -12,17 +12,52 @@ enum JobsLoadState { idle, loading, loaded, error }
 /// All-time money for the partner (GET /professional/earnings), by the admin team's rule:
 /// still owed = paid by customers − refunds − commission − payouts already made.
 class EarningsSummary {
-  const EarningsSummary({required this.earned, required this.paidOut, required this.owed});
+  const EarningsSummary({required this.earned, required this.paidOut, required this.owed, this.payouts = const []});
 
   factory EarningsSummary.fromJson(Map<String, dynamic> json) => EarningsSummary(
         earned: (json['earning'] as num? ?? 0).round(),
         paidOut: (json['paidOut'] as num? ?? 0).round(),
         owed: (json['owed'] as num? ?? 0).round(),
+        payouts: [
+          for (final p in (json['payouts'] as List? ?? const <Object>[]).whereType<Map<String, dynamic>>()) Payout.fromJson(p),
+        ],
       );
 
   final int earned;
   final int paidOut;
   final int owed;
+
+  /// Money the CoreCraft team sent to the partner, newest first (admin panel's `payouts`).
+  final List<Payout> payouts;
+}
+
+/// One payment from CoreCraft to the partner: { amount, method, reference, paidAt }.
+class Payout {
+  const Payout({required this.amount, this.method, this.reference, this.paidAt});
+
+  factory Payout.fromJson(Map<String, dynamic> json) => Payout(
+        amount: (json['amount'] as num? ?? 0).round(),
+        method: json['method'] as String?,
+        reference: json['reference'] as String?,
+        paidAt: DateTime.tryParse(json['paidAt'] as String? ?? '')?.toLocal(),
+      );
+
+  final int amount;
+
+  /// "upi", "bank_transfer", "cash"… as typed in the admin panel.
+  final String? method;
+  final String? reference;
+  final DateTime? paidAt;
+
+  /// "upi" → "UPI", "bank_transfer" → "Bank transfer".
+  String get methodLabel {
+    final m = (method ?? '').trim();
+    if (m.isEmpty) return 'Payout';
+    if (m.toLowerCase() == 'upi') return 'UPI';
+    if (m.toLowerCase() == 'neft' || m.toLowerCase() == 'imps') return m.toUpperCase();
+    final words = m.replaceAll('_', ' ');
+    return words[0].toUpperCase() + words.substring(1);
+  }
 }
 
 /// Holds the partner's jobs and every change to them (accept, reject, status steps).
