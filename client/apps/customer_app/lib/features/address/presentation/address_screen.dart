@@ -47,20 +47,35 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   Future<void> _pickDateTime() async {
+    final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 90)),
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 90)),
     );
     if (date == null || !mounted) return;
+
+    final isToday = date.year == now.year &&
+        date.month == now.month &&
+        date.day == now.day;
+    final initialTime = isToday
+        ? TimeOfDay(hour: now.hour, minute: now.minute)
+        : const TimeOfDay(hour: 10, minute: 0);
+
     final time = await showTimePicker(
       context: context,
-      initialTime: const TimeOfDay(hour: 10, minute: 0),
+      initialTime: initialTime,
     );
     if (time == null || !mounted) return;
+
+    final combined = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (combined.isBefore(now)) {
+      setState(() => _dateError = 'Please select a future time');
+      return;
+    }
     setState(() {
-      _scheduledAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _scheduledAt = combined;
       _dateError = null;
     });
   }
