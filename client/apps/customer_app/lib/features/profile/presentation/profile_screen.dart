@@ -20,6 +20,11 @@ class ProfileScreen extends StatelessWidget {
           }
         },
         builder: (context, state) {
+          if (state is AuthLoading || state is AuthInitial) {
+            return CustomScrollView(
+              slivers: [const _LoadingHeader(), SliverFillRemaining()],
+            );
+          }
           final name = state is AuthAuthenticated ? state.user.name : null;
           final phone = state is AuthAuthenticated ? state.user.phoneNumber : null;
           final email = state is AuthAuthenticated ? state.user.email : null;
@@ -125,11 +130,72 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+class _LoadingHeader extends StatelessWidget {
+  const _LoadingHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Container(
+        color: AppColors.primary,
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md, AppSpacing.xxl, AppSpacing.md, AppSpacing.lg),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: AppColors.accent.withOpacity(0.5),
+              child: const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(width: 120, height: 14, decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(4),
+                )),
+                const SizedBox(height: 8),
+                Container(width: 80, height: 11, decoration: BoxDecoration(
+                  color: Colors.white12,
+                  borderRadius: BorderRadius.circular(4),
+                )),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({this.name, this.phone, this.email});
   final String? name;
   final String? phone;
   final String? email;
+
+  bool get _hasName {
+    if (name == null || name!.trim().isEmpty) return false;
+    // Treat phone-number placeholders as no name
+    final stripped = name!.replaceAll(RegExp(r'[\s+\-()]'), '');
+    return !RegExp(r'^\d{7,}$').hasMatch(stripped);
+  }
+
+  String get _displayName => _hasName ? name! : (phone ?? 'Your profile');
+
+  String get _avatarLabel {
+    if (_hasName) return name![0].toUpperCase();
+    if (phone != null && phone!.length >= 2) {
+      return phone![phone!.length - 2].toUpperCase();
+    }
+    return '?';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +210,7 @@ class _ProfileHeader extends StatelessWidget {
               radius: 32,
               backgroundColor: AppColors.accent,
               child: Text(
-                (name?.isNotEmpty ?? false) ? name![0].toUpperCase() : '?',
+                _avatarLabel,
                 style: const TextStyle(
                     color: Colors.white,
                     fontSize: 24,
@@ -157,13 +223,18 @@ class _ProfileHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    name ?? 'Your profile',
+                    _displayName,
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.w700),
                   ),
-                  if (phone != null) ...[
+                  if (!_hasName) ...[
+                    const SizedBox(height: 3),
+                    const Text('Tap ✏ to add your name',
+                        style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  ],
+                  if (_hasName && phone != null) ...[
                     const SizedBox(height: 2),
                     Text(phone!,
                         style:
