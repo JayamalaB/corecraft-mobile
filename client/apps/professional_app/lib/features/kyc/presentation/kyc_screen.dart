@@ -375,6 +375,22 @@ class _DocumentRow extends StatelessWidget {
                   [if (doc.number != null && doc.number!.isNotEmpty) doc.number!, label].join(' · '),
                   style: GoogleFonts.inter(fontSize: 13.5, color: color),
                 ),
+                if (doc.shownRejectReason != null) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: Text(
+                      'Reason: ${doc.shownRejectReason}. Add a new photo to send it again.',
+                      style: GoogleFonts.inter(fontSize: 13, color: AppColors.error, height: 1.35),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 const SizedBox(height: 2),
                 if (onView != null)
                   InkWell(

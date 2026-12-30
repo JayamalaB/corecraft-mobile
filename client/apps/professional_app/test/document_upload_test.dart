@@ -63,6 +63,20 @@ void main() {
     expect(address.isPdf, isTrue);
   });
 
+  test('a rejected document shows the admin panel’s reason; other statuses never do', () {
+    final me = MyProfile.fromJson({
+      'documents': [
+        {'docType': 'pan', 'status': 'rejected', 'rejectReason': ' not valid ', 'reviewedAt': '2026-12-30T09:46:00Z'},
+        {'docType': 'aadhaar', 'status': 'pending', 'rejectReason': 'old reason'},
+        {'docType': 'voter_id', 'status': 'rejected', 'rejectReason': ''},
+      ],
+    });
+    final [pan, aadhaar, voter] = me.documents;
+    expect(pan.shownRejectReason, 'not valid');
+    expect(aadhaar.shownRejectReason, isNull); // sent again: no old reason
+    expect(voter.shownRejectReason, isNull); // rejected without a reason
+  });
+
   group('DocumentsApi', () {
     test('upload sends the photo bytes with their type to the document, and reports progress', () async {
       final requests = <RequestOptions>[];

@@ -197,12 +197,19 @@ enum DocumentStatus { pending, approved, rejected }
 
 /// One KYC document from the partner's record: { docType, number, fileUrl, status }.
 class ProfileDocument {
-  const ProfileDocument({required this.type, this.number, this.status = DocumentStatus.pending, this.fileUrl});
+  const ProfileDocument({
+    required this.type,
+    this.number,
+    this.status = DocumentStatus.pending,
+    this.fileUrl,
+    this.rejectReason,
+  });
 
   factory ProfileDocument.fromJson(Map<String, dynamic> json) => ProfileDocument(
         type: (json['docType'] as String? ?? '').trim(),
         number: json['number'] as String?,
         fileUrl: (json['fileUrl'] as String?)?.trim().isEmpty ?? true ? null : (json['fileUrl'] as String).trim(),
+        rejectReason: (json['rejectReason'] as String?)?.trim().isEmpty ?? true ? null : (json['rejectReason'] as String).trim(),
         status: switch ((json['status'] as String? ?? '').toLowerCase()) {
           'approved' || 'verified' => DocumentStatus.approved,
           'rejected' => DocumentStatus.rejected,
@@ -219,6 +226,13 @@ class ProfileDocument {
 
   /// Full link to the photo/PDF (admin panel upload or the partner's own), or null.
   final String? fileUrl;
+
+  /// Why the CoreCraft team did not accept it (admin panel's Reject), e.g. "not valid".
+  /// The server clears it when the partner sends a new photo.
+  final String? rejectReason;
+
+  /// The reason to show: only while the document is still rejected.
+  String? get shownRejectReason => status == DocumentStatus.rejected ? rejectReason : null;
 
   bool get hasFile => fileUrl != null;
 

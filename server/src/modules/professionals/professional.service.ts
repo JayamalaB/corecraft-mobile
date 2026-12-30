@@ -86,14 +86,18 @@ export function maskNumber(value: unknown): unknown {
   return `••••${value.slice(-4)}`;
 }
 
-/** The stored record plus display helpers, shaped for the app. Nothing is written back. */
+/**
+ * The stored record plus display helpers, shaped for the app. Nothing is written back.
+ * Documents keep the admin's review result (status, rejectReason, reviewedAt) so the partner
+ * sees why one was rejected; reviewedBy (an admin's id) is never sent (guide: no admin users).
+ */
 export async function toAppProfile(doc: Record<string, unknown>): Promise<Record<string, unknown>> {
   const documents = Array.isArray(doc.documents)
-    ? doc.documents.map((d: unknown) =>
-        d && typeof d === 'object'
-          ? { ...(d as Record<string, unknown>), number: maskNumber((d as Record<string, unknown>).number) }
-          : d,
-      )
+    ? doc.documents.map((d: unknown) => {
+        if (!d || typeof d !== 'object') return d;
+        const { reviewedBy: _admin, ...rest } = d as Record<string, unknown>;
+        return { ...rest, number: maskNumber(rest.number) };
+      })
     : doc.documents;
   return { ...doc, documents, skillNames: await skillNames(doc.skills, companyScope(doc)) };
 }

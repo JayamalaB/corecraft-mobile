@@ -22,10 +22,13 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     const db = mongoose.connection;
     const company = new ObjectId();
     const aadhaarId = new ObjectId();
+    const admin = new ObjectId();
+    const reviewedAt = new Date('2026-12-30T09:46:00Z');
     const original = {
       name: 'Murugan S', phone: '9710000000', company, status: 'active',
       documents: [
-        { docType: 'aadhaar', number: '123456789012', status: 'approved', _id: aadhaarId },
+        // As the admin panel leaves a rejected document (30 Dec): reason + who/when.
+        { docType: 'aadhaar', number: '123456789012', status: 'rejected', _id: aadhaarId, reviewedAt, reviewedBy: admin, rejectReason: 'not valid' },
         { docType: 'address_proof', number: 'AP-207', status: 'approved', _id: new ObjectId() },
       ],
       rating: { avg: 4.5, count: 2 },
@@ -36,6 +39,12 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     const auth = { Authorization: `Bearer ${session.accessToken}` };
     const upload = (docType: string, body: Buffer, type = 'image/jpeg') =>
       request(app).post(`/api/v1/professional/documents/${docType}/file`).set(auth).set('Content-Type', type).send(body);
+
+    // The app sees why it was rejected, but never the admin's id.
+    const me = await request(app).get('/api/v1/professional/me').set(auth).expect(200);
+    const shown = me.body.data.profile.documents[0];
+    expect(shown).toMatchObject({ docType: 'aadhaar', status: 'rejected', rejectReason: 'not valid', number: '••••9012' });
+    expect(shown).not.toHaveProperty('reviewedBy');
 
     // Not a real image (text pretending to be a JPG) → refused, nothing saved.
     await upload('aadhaar', Buffer.from('hello, not an image')).expect(400);
@@ -54,8 +63,9 @@ describe('Partner documents: add and upload a file (file on our server, full lin
     expect(res.body.data).toMatchObject({ docType: 'aadhaar', status: 'pending', number: '••••9012' });
 
     stored = await db.collection('professionals').findOne({ _id: insertedId });
+    // New photo → pending again, the old reason is cleared, the admin's review history stays.
     expect(stored!.documents[0]).toEqual({
-      docType: 'aadhaar', number: '123456789012', status: 'pending', _id: aadhaarId, fileUrl: link,
+      docType: 'aadhaar', number: '123456789012', status: 'pending', _id: aadhaarId, fileUrl: link, reviewedAt, reviewedBy: admin,
     });
     // Only that document's fileUrl/status and the record's updatedAt changed.
     expect(stored!.documents[1]).toEqual(original.documents[1]);

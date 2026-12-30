@@ -44,7 +44,11 @@ export async function addDocument(pro: Doc, docType: JoinDocType, number: string
   return { docType, number: maskNumber(document.number), status: 'pending' };
 }
 
-/** Puts the uploaded file's full link on the partner's document; it needs approval again. */
+/**
+ * Puts the uploaded file's full link on the partner's document; it needs approval again.
+ * The admin's old rejectReason is cleared (it was about the old file); reviewedAt/reviewedBy
+ * stay as the admin panel's history.
+ */
 export async function attachDocumentFile(pro: Doc, docType: string, fileUrl: string): Promise<AppDocument> {
   const existing = documentsOf(pro).find((d) => d.docType === docType);
   if (!existing) throw AppError.notFound('Document');
@@ -52,7 +56,10 @@ export async function attachDocumentFile(pro: Doc, docType: string, fileUrl: str
   const which = existing._id ? { 'documents._id': existing._id } : { 'documents.docType': docType };
   const result = await collection().updateOne(
     { _id: pro._id, ...companyScope(pro), ...which },
-    { $set: { 'documents.$.fileUrl': fileUrl, 'documents.$.status': 'pending', updatedAt: new Date() } },
+    {
+      $set: { 'documents.$.fileUrl': fileUrl, 'documents.$.status': 'pending', updatedAt: new Date() },
+      $unset: { 'documents.$.rejectReason': '' },
+    },
   );
   if (result.matchedCount === 0) throw AppError.notFound('Document');
   logger.info({ professional: String(pro._id), docType }, 'Partner uploaded a document file');
