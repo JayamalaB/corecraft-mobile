@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../../shared/widgets/saved_data_banner.dart';
 import '../../jobs/domain/job.dart';
@@ -128,7 +129,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               ),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () => store.load(force: true),
+                  onRefresh: () => refreshOrTell(context, () => store.load(force: true), gotFresh: () => store.isFresh),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,

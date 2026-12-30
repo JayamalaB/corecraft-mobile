@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../app/di.dart';
+import '../../shared/refresh.dart';
 import '../../shared/widgets/partner_ui.dart';
 import '../../shared/widgets/saved_data_banner.dart';
 import '../jobs/presentation/job_format.dart';
@@ -36,7 +37,8 @@ class _EnquiriesTabState extends State<EnquiriesTab> {
         if (_store.state == EnquiriesLoadState.idle || (_store.state == EnquiriesLoadState.loading && _store.enquiries.isEmpty)) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (_store.state == EnquiriesLoadState.error) {
+        // Full error page only when there is nothing to show; otherwise keep the list.
+        if (_store.state == EnquiriesLoadState.error && _store.enquiries.isEmpty) {
           return EmptyView(
             icon: Icons.cloud_off_outlined,
             title: "Couldn't load enquiries",
@@ -48,8 +50,9 @@ class _EnquiriesTabState extends State<EnquiriesTab> {
         final fresh = _store.newEnquiries;
         final mine = _store.myQuotes;
         return RefreshIndicator(
-          onRefresh: () => _store.load(force: true),
+          onRefresh: () => refreshOrTell(context, () => _store.load(force: true), gotFresh: () => _store.isFresh),
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(AppSpacing.md + 4),
             children: [
               if (_store.savedAt != null) ...[

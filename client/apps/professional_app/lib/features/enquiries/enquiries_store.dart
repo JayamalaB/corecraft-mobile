@@ -111,6 +111,9 @@ class EnquiriesStore extends ChangeNotifier {
   /// Enquiries the partner already quoted on, newest first.
   List<Enquiry> get myQuotes => enquiries.where((e) => e.myQuote != null).toList();
 
+  /// True when the last load brought fresh data (not an error, not the offline copy).
+  bool get isFresh => state == EnquiriesLoadState.loaded && savedAt == null;
+
   Future<void> load({bool force = false}) async {
     if (state == EnquiriesLoadState.loading) return;
     if (!force && state == EnquiriesLoadState.loaded) return;

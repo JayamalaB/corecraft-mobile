@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../../shared/widgets/saved_data_banner.dart';
 import '../../enquiries/enquiries_store.dart';
@@ -186,7 +187,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _reloadAll,
+              onRefresh: () => refreshOrTell(
+                context,
+                _reloadAll,
+                gotFresh: () => _profileStore.isFresh && _store.isFresh && _enquiries.isFresh,
+              ),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),

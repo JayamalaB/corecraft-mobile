@@ -122,6 +122,9 @@ class JobsStore extends ChangeNotifier {
   }
 
   /// Loads the partner's bookings (once, unless [force]).
+  /// True when the last load brought fresh data (not an error, not the offline copy).
+  bool get isFresh => state == JobsLoadState.loaded && savedAt == null;
+
   Future<void> load({bool force = false}) async {
     final dio = _dio;
     if (dio == null || state == JobsLoadState.loading) return;

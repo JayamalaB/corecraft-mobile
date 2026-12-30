@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auth/auth.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../app/di.dart';
 import '../../shared/offline_cache.dart';
+import '../../shared/refresh.dart';
 import '../../shared/widgets/partner_ui.dart';
 import '../enquiries/enquiries_store.dart';
 import '../help/help_sheet.dart';
@@ -51,15 +54,30 @@ class _AccountGateState extends State<AccountGate> {
   /// The last known answer, kept while "Check again" reloads (so the tabs don't flash).
   AccountAccess _shown = AccountAccess.checking;
 
+  /// Back in the app after a while: reload what was already loaded, quietly.
+  void _reloadQuietly() {
+    if (_store.state != MyProfileState.idle) unawaited(_store.load(force: true));
+    final jobs = getIt<JobsStore>();
+    if (jobs.state != JobsLoadState.idle) unawaited(jobs.load(force: true));
+    final enquiries = getIt<EnquiriesStore>();
+    if (enquiries.state != EnquiriesLoadState.idle) unawaited(enquiries.load(force: true));
+  }
+
+  Future<void> _checkAgain(BuildContext context) =>
+      refreshOrTell(context, () => _store.load(force: true), gotFresh: () => _store.isFresh);
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _store,
-      builder: (context, _) {
-        final access = _store.access;
-        if (access != AccountAccess.checking) _shown = access;
-        return _buildFor(context, _shown);
-      },
+    return RefreshOnResume(
+      onResume: _reloadQuietly,
+      child: ListenableBuilder(
+        listenable: _store,
+        builder: (context, _) {
+          final access = _store.access;
+          if (access != AccountAccess.checking) _shown = access;
+          return _buildFor(context, _shown);
+        },
+      ),
     );
   }
 
@@ -69,7 +87,8 @@ class _AccountGateState extends State<AccountGate> {
       _ => AccountStatusView(
           access: access,
           checking: _store.state == MyProfileState.loading,
-          onCheckAgain: () => _store.load(force: true),
+          onCheckAgain: () => _checkAgain(context),
+          onRefresh: () => _checkAgain(context),
           onLogOut: () => signOut(context),
           onJoin: () => context.go('/join'),
           // Under review / not approved: add or fix document photos (My documents).
@@ -91,7 +110,11 @@ class AccountStatusView extends StatelessWidget {
     this.onDocuments,
     this.missingPhotos = 0,
     this.checking = false,
+    this.onRefresh,
   });
+
+  /// Pull down to check again (same as the button); null = no pull.
+  final Future<void> Function()? onRefresh;
 
   final AccountAccess access;
   final VoidCallback onCheckAgain;
@@ -128,12 +151,9 @@ class AccountStatusView extends StatelessWidget {
               'Join now: it takes about 2 minutes. If you have already joined, please contact the CoreCraft team.',
         ),
     };
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
+    final content = Padding(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(flex: 2),
@@ -182,7 +202,26 @@ class AccountStatusView extends StatelessWidget {
               ),
             ],
           ),
-        ),
+    );
+    final refresh = onRefresh;
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: SafeArea(
+        child: refresh == null
+            ? content
+            // Pullable, and still fills the screen (the Spacers need a full height).
+            : RefreshIndicator(
+                onRefresh: refresh,
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(child: content),
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }

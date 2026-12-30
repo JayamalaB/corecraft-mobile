@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../../shared/widgets/saved_data_banner.dart';
 import '../../enquiries/enquiries_tab.dart';
@@ -99,7 +100,7 @@ class _MyJobsScreenState extends State<MyJobsScreen> {
         if (!_searchOpen) _search.clear();
       });
 
-  Future<void> _refresh() => _store.load(force: true);
+  Future<void> _refresh() => refreshOrTell(context, () => _store.load(force: true), gotFresh: () => _store.isFresh);
 
   void _open(Job job) => context.push('/job-execution/${job.id}');
 

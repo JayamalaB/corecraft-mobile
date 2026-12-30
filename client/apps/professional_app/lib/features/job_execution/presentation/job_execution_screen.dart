@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/contact_links.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../jobs/domain/job.dart';
 import '../../jobs/domain/jobs_store.dart';
@@ -58,78 +59,83 @@ class JobExecutionScreen extends StatelessWidget {
                 stepLabels: store.isLive ? _liveStepLabels : _stepLabels,
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(AppSpacing.md + 4),
-                  children: [
-                    _CustomerCard(job: job),
-                    const SizedBox(height: AppSpacing.md),
-                    _JobInfoCard(job: job),
-                    const SizedBox(height: AppSpacing.md),
-                    if (job.status == JobStatus.completed) ...[
-                      _CompletedBanner(job: job),
+                // Pull down to see the CoreCraft team's latest change (time, cancel).
+                child: RefreshIndicator(
+                  onRefresh: () => refreshOrTell(context, () => store.load(force: true), gotFresh: () => store.isFresh),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md + 4),
+                    children: [
+                      _CustomerCard(job: job),
                       const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (job.checklist.isNotEmpty) ...[
-                      PartnerCard(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const _CardTitle('Work checklist'),
-                            if (job.status == JobStatus.accepted || job.status == JobStatus.onTheWay)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  'You can tick items once you start the work.',
-                                  style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                      _JobInfoCard(job: job),
+                      const SizedBox(height: AppSpacing.md),
+                      if (job.status == JobStatus.completed) ...[
+                        _CompletedBanner(job: job),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (job.checklist.isNotEmpty) ...[
+                        PartnerCard(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _CardTitle('Work checklist'),
+                              if (job.status == JobStatus.accepted || job.status == JobStatus.onTheWay)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    'You can tick items once you start the work.',
+                                    style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
+                                  ),
                                 ),
-                              ),
-                            const SizedBox(height: 6),
-                            for (var i = 0; i < job.checklist.length; i++)
-                              _ChecklistRow(
-                                item: job.checklist[i],
-                                onTap: canWork ? () => store.toggleChecklistItem(job.id, i) : null,
-                              ),
+                              const SizedBox(height: 6),
+                              for (var i = 0; i < job.checklist.length; i++)
+                                _ChecklistRow(
+                                  item: job.checklist[i],
+                                  onTap: canWork ? () => store.toggleChecklistItem(job.id, i) : null,
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      // TODO(uploads): real photos via the admin API (POST /api/files); hidden for real jobs.
+                      if (!store.isLive)
+                        PartnerCard(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _CardTitle('Work photos'),
+                            const SizedBox(height: AppSpacing.sm + 4),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _PhotoColumn(
+                                    label: 'Before',
+                                    photos: job.beforePhotos,
+                                    onAdd: job.status == JobStatus.onTheWay || canWork
+                                        ? () => store.addPhoto(job.id, after: false)
+                                        : null,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: _PhotoColumn(
+                                    label: 'After',
+                                    photos: job.afterPhotos,
+                                    onAdd: canWork ? () => store.addPhoto(job.id, after: true) : null,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.md),
                     ],
-                    // TODO(uploads): real photos via the admin API (POST /api/files); hidden for real jobs.
-                    if (!store.isLive)
-                      PartnerCard(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const _CardTitle('Work photos'),
-                          const SizedBox(height: AppSpacing.sm + 4),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: _PhotoColumn(
-                                  label: 'Before',
-                                  photos: job.beforePhotos,
-                                  onAdd: job.status == JobStatus.onTheWay || canWork
-                                      ? () => store.addPhoto(job.id, after: false)
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: _PhotoColumn(
-                                  label: 'After',
-                                  photos: job.afterPhotos,
-                                  onAdd: canWork ? () => store.addPhoto(job.id, after: true) : null,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               if (job.status != JobStatus.completed) _ActionBar(job: job, store: store),

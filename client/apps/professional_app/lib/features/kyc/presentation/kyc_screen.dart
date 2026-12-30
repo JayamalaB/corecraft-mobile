@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
 import '../../../shared/contact_links.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../documents/document_upload.dart';
 import '../../my_profile/my_profile_store.dart';
@@ -229,72 +230,77 @@ class _MyDocumentsViewState extends State<_MyDocumentsView> {
                 onBack: context.canPop() ? () => context.pop() : null,
               ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryTint,
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.shield_outlined, color: AppColors.secondary),
-                          const SizedBox(width: AppSpacing.sm + 4),
-                          Expanded(
-                            child: Text(
-                              'Add a clear photo of each document. Our team checks them before they count. '
-                              'New or changed documents are checked again.',
-                              style: GoogleFonts.inter(fontSize: 14, height: 1.45, color: AppColors.secondary),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md + 4),
-                    if (documents.isEmpty)
-                      const EmptyView(
-                        icon: Icons.folder_open_outlined,
-                        title: 'No documents yet',
-                        message: 'Add your ID documents so the CoreCraft team can verify you.',
-                      )
-                    else
-                      PartnerCard(
-                        padding: EdgeInsets.zero,
-                        child: Column(
+                // Pull down to see the CoreCraft team's latest check (approved / reason).
+                child: RefreshIndicator(
+                  onRefresh: () => refreshOrTell(context, () => _store.load(force: true), gotFresh: () => _store.isFresh),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryTint,
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd + 2),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final (index, doc) in documents.indexed) ...[
-                              if (index > 0) const Divider(height: 1),
-                              _DocumentRow(
-                                doc: doc,
-                                uploading: _uploadingType == doc.type,
-                                progress: _progress,
-                                onUpload: _busy ? null : () => _upload(doc),
-                                onView: doc.hasFile ? () => _view(doc) : null,
+                            const Icon(Icons.shield_outlined, color: AppColors.secondary),
+                            const SizedBox(width: AppSpacing.sm + 4),
+                            Expanded(
+                              child: Text(
+                                'Add a clear photo of each document. Our team checks them before they count. '
+                                'New or changed documents are checked again.',
+                                style: GoogleFonts.inter(fontSize: 14, height: 1.45, color: AppColors.secondary),
                               ),
-                            ],
+                            ),
                           ],
                         ),
                       ),
-                    if (canAdd) ...[
+                      const SizedBox(height: AppSpacing.md + 4),
+                      if (documents.isEmpty)
+                        const EmptyView(
+                          icon: Icons.folder_open_outlined,
+                          title: 'No documents yet',
+                          message: 'Add your ID documents so the CoreCraft team can verify you.',
+                        )
+                      else
+                        PartnerCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (final (index, doc) in documents.indexed) ...[
+                                if (index > 0) const Divider(height: 1),
+                                _DocumentRow(
+                                  doc: doc,
+                                  uploading: _uploadingType == doc.type,
+                                  progress: _progress,
+                                  onUpload: _busy ? null : () => _upload(doc),
+                                  onView: doc.hasFile ? () => _view(doc) : null,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      if (canAdd) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _addDocument(usedTypes),
+                          icon: _adding
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.add),
+                          label: const Text('Add a document'),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : () => _addDocument(usedTypes),
-                        icon: _adding
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.add),
-                        label: const Text('Add a document'),
+                      Text(
+                        'JPG or PNG photos, up to 5 MB each.',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'JPG or PNG photos, up to 5 MB each.',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.inter(fontSize: 13, color: AppColors.textSecondary),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],

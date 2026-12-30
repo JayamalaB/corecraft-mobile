@@ -316,17 +316,24 @@ class MyProfileStore extends ChangeNotifier {
 
   /// Whether the partner may use the app. If loading failed (e.g. offline) the app stays
   /// open: the server still refuses anything a partner isn't allowed to do.
+  /// A failed reload keeps the last known status (a partner under review must not get the
+  /// tabs just because a refresh failed).
   AccountAccess get access => switch (state) {
         MyProfileState.idle || MyProfileState.loading => AccountAccess.checking,
-        MyProfileState.error => AccountAccess.open,
+        MyProfileState.error => profile == null ? AccountAccess.open : _accessFor(profile!.status),
         MyProfileState.notRegistered => AccountAccess.notRegistered,
-        MyProfileState.loaded => switch (profile?.status) {
-            'pending' => AccountAccess.underReview,
-            'rejected' => AccountAccess.rejected,
-            'suspended' => AccountAccess.suspended,
-            _ => AccountAccess.open,
-          },
+        MyProfileState.loaded => _accessFor(profile?.status),
       };
+
+  static AccountAccess _accessFor(String? status) => switch (status) {
+        'pending' => AccountAccess.underReview,
+        'rejected' => AccountAccess.rejected,
+        'suspended' => AccountAccess.suspended,
+        _ => AccountAccess.open,
+      };
+
+  /// True when the last load brought fresh data (not an error, not the offline copy).
+  bool get isFresh => (state == MyProfileState.loaded || state == MyProfileState.notRegistered) && savedAt == null;
 
   /// Real reviews; null until loaded (or if they could not be loaded).
   ProfileRatings? ratings;

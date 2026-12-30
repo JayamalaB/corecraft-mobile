@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../app/di.dart';
+import '../../../shared/refresh.dart';
 import '../../../shared/widgets/partner_ui.dart';
 import '../../account/account_gate.dart';
 import '../../help/help_sheet.dart';
@@ -83,7 +84,10 @@ class ProfileRatingsScreen extends StatelessWidget {
           _ProfileHeader(profile: profile),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => getIt<MyProfileStore>().load(force: true),
+              onRefresh: () {
+                final store = getIt<MyProfileStore>();
+                return refreshOrTell(context, () => store.load(force: true), gotFresh: () => store.isFresh);
+              },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(20),
@@ -490,8 +494,9 @@ class ReviewsScreen extends StatelessWidget {
               StepHeader(title: 'Reviews', onBack: () => context.pop()),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () => store.load(force: true),
+                  onRefresh: () => refreshOrTell(context, () => store.load(force: true), gotFresh: () => store.isFresh),
                   child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(20),
                     children: [
                       _RatingSummary(profile: profile),
