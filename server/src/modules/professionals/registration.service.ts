@@ -1,7 +1,7 @@
 import mongoose, { Types } from 'mongoose';
-import { env } from '../../config/env.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { logger } from '../../shared/utils/logger.js';
+import { appCompanyId } from '../settings/app-settings.service.js';
 import { User } from '../users/user.model.js';
 import { findProfessionalForUser, WEEKDAYS, type Weekday } from './professional.service.js';
 
@@ -31,24 +31,14 @@ type Doc = Record<string, unknown> & { _id: Types.ObjectId };
 const db = () => mongoose.connection;
 const isActive = { isActive: { $ne: false } }; // guide §6: records are switched off, never deleted
 
-/**
- * The company new partners join. APP_COMPANY_ID picks it (the same setting the app-start
- * check uses); without it, the only company that has app settings.
- */
+/** The company new partners join (the apps' company); joining is closed without one. */
 export async function joinCompany(): Promise<Types.ObjectId> {
-  let id: Types.ObjectId | null = null;
-  if (Types.ObjectId.isValid(env.APP_COMPANY_ID)) {
-    id = new Types.ObjectId(env.APP_COMPANY_ID);
-  } else {
-    const apps = await db().collection('settings').find({ key: 'app' }, { projection: { company: 1 } }).limit(2).toArray();
-    if (apps.length === 1 && apps[0]!.company instanceof Types.ObjectId) id = apps[0]!.company;
-  }
-  const company = id ? await db().collection('companies').findOne({ _id: id, ...isActive }, { projection: { _id: 1 } }) : null;
+  const company = await appCompanyId();
   if (!company) {
     logger.error('Joining is off: set APP_COMPANY_ID to an active company');
     throw new AppError(503, 'JOIN_CLOSED', 'Joining from the app is not open right now. Please contact CoreCraft.');
   }
-  return company._id as Types.ObjectId;
+  return company;
 }
 
 export interface JoinOptions {

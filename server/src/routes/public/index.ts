@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import { AppError } from '../../shared/errors/AppError.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { getAllCatalogueWithServices } from '../../modules/catalogue/catalogue.service.js';
 import { env } from '../../config/env.js';
 import { getAppSettings } from '../../modules/settings/app-settings.service.js';
+import { getContentPage, listContentPages } from '../../modules/settings/content-pages.service.js';
 
 const router = Router();
 
@@ -44,6 +46,23 @@ router.get(
         app: await getAppSettings(),
       },
     });
+  }),
+);
+
+// GET /pages and /pages/:key — the admin panel's Terms, Privacy, Cancellation and Refund
+// pages, as plain text. No login needed. Read only.
+router.get(
+  '/pages',
+  asyncHandler(async (_req, res) => {
+    res.json({ data: { pages: await listContentPages() } });
+  }),
+);
+router.get(
+  '/pages/:key',
+  asyncHandler(async (req, res) => {
+    const key = String(req.params.key ?? '');
+    if (!/^[a-z0-9_-]{1,60}$/i.test(key)) throw AppError.notFound('Page');
+    res.json({ data: await getContentPage(key) });
   }),
 );
 

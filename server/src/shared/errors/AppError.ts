@@ -10,6 +10,8 @@ export type ErrorCode =
   | 'INVALID_TRANSITION'
   | 'NOT_IMPLEMENTED'
   | 'JOIN_CLOSED'
+  | 'FILE_TOO_LARGE'
+  | 'FILES_OFF'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

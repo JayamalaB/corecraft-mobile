@@ -40,3 +40,22 @@ export async function getAppSettings(): Promise<AppSettings | null> {
     },
   };
 }
+
+/**
+ * The company the apps belong to, for things read before a partner has a record (joining,
+ * Terms and Privacy pages): APP_COMPANY_ID, or else the only company that has settings.app.
+ * Null when neither gives an active company.
+ */
+export async function appCompanyId(): Promise<Types.ObjectId | null> {
+  const db = mongoose.connection;
+  let id: Types.ObjectId | null = null;
+  if (Types.ObjectId.isValid(env.APP_COMPANY_ID)) {
+    id = new Types.ObjectId(env.APP_COMPANY_ID);
+  } else {
+    const apps = await db.collection('settings').find({ key: 'app' }, { projection: { company: 1 } }).limit(2).toArray();
+    if (apps.length === 1 && apps[0]!.company instanceof Types.ObjectId) id = apps[0]!.company;
+  }
+  if (!id) return null;
+  const company = await db.collection('companies').findOne({ _id: id, isActive: { $ne: false } }, { projection: { _id: 1 } });
+  return company ? (company._id as Types.ObjectId) : null;
+}
