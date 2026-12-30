@@ -14,7 +14,6 @@ type Doc = Record<string, unknown> & { _id: Types.ObjectId };
 const TAKES_QUOTES = ['open', 'quoted'];
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 /**
  * Services this professional can quote for. Skills are category ids (guide); a skill may
@@ -34,10 +33,11 @@ async function servicesForSkills(pro: Doc, scope: Record<string, unknown>): Prom
 }
 
 /**
- * Enquiries for the partner app, following the admin panel's settings.matching
- * (matchSkill, matchLocation, matchAvailability):
- * - open/quoted enquiries in the partner's company, for a service in their skills, in their
- *   city — only while the partner is active and online;
+ * Enquiries for the partner app. Rule decided by the user (30 Dec): partners receive
+ * enquiries by **skill / category** only (the admin's "Add Enquiry" form has City as
+ * optional, so city does not filter):
+ * - open/quoted enquiries in the partner's company, for a service in their skills
+ *   (category, subcategory or service) — only while the partner is active and online;
  * - plus every enquiry the partner already quoted on (to follow the customer's answer).
  *
  * Never sent to the app: the customer's details and other professionals' quotes
@@ -49,7 +49,7 @@ export async function enquiriesForProfessional(pro: Doc): Promise<{ enquiries: R
   const canQuote = pro.status === 'active' && pro.isAvailable === true;
 
   const or: Record<string, unknown>[] = [{ 'quotes.professional': pro._id }];
-  if (canQuote && str(pro.city)) {
+  if (canQuote) {
     const services = await servicesForSkills(pro, scope);
     if (services.length > 0) or.push({ status: { $in: TAKES_QUOTES }, service: { $in: services } });
   }
@@ -62,8 +62,7 @@ export async function enquiriesForProfessional(pro: Doc): Promise<{ enquiries: R
 
   const mineOf = (e: Doc) =>
     (Array.isArray(e.quotes) ? (e.quotes as Doc[]) : []).find((q) => String(q.professional) === pro._id.toString());
-  // City is plain text in both records ("Pollachi"), so it is compared here, ignoring case.
-  const enquiries = found.filter((e) => mineOf(e) !== undefined || same(e.city, pro.city));
+  const enquiries = found;
 
   const serviceIds = [...new Set(enquiries.map((e) => String(e.service)))].filter(Types.ObjectId.isValid);
   const services = new Map(

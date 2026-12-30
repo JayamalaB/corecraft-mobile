@@ -9,7 +9,7 @@ import '../jobs/presentation/job_format.dart';
 import 'enquiries_store.dart';
 
 /// "Enquiries" tab inside My jobs: customer requests for a quote that match the partner's
-/// skills and city (admin panel's matching settings), and the partner's own quotes.
+/// skills / categories (any city, decided 30 Dec), and the partner's own quotes.
 // TODO(quotes): "Send quote" (adds the partner's quote to the enquiry) — next step.
 class EnquiriesTab extends StatefulWidget {
   const EnquiriesTab({super.key});
@@ -65,7 +65,7 @@ class _EnquiriesTabState extends State<EnquiriesTab> {
                 const SizedBox(height: AppSpacing.sm),
                 if (fresh.isEmpty)
                   Text(
-                    'No new enquiries for your skills in your city right now.',
+                    'No new enquiries for your skills right now.',
                     style: GoogleFonts.inter(fontSize: 14, color: AppColors.textSecondary),
                   ),
                 for (final e in fresh) ...[

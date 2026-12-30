@@ -43,7 +43,8 @@ async function seed(phone: string, proExtra: Record<string, unknown>) {
     enquiry('EN-A', { createdAt: new Date('2026-12-08') }), // matches
     enquiry('EN-B', { status: 'quoted', city: 'pollachi', quotes: [quote(rival, { amount: 9999 })], createdAt: new Date('2026-12-07') }), // matches
     enquiry('EN-C', { service: networkService }), // other skill
-    enquiry('EN-D', { city: 'Coimbatore' }), // other city
+    enquiry('EN-D', { city: 'Coimbatore', createdAt: new Date('2026-12-09') }), // other city: matches (skill only, 30 Dec)
+    enquiry('EN-H', { city: null, createdAt: new Date('2026-12-10') }), // no city ("None" in the admin form): matches
     enquiry('EN-E', { status: 'accepted' }), // no longer takes quotes
     enquiry('EN-F', {
       status: 'closed', city: 'Coimbatore', service: networkService, createdAt: new Date('2026-12-01'),
@@ -54,17 +55,20 @@ async function seed(phone: string, proExtra: Record<string, unknown>) {
 }
 
 describe('GET /professional/enquiries', () => {
-  it('matches skill + city + open/quoted (settings.matching), plus my own quotes; hides private data', async () => {
+  it('matches by skill/category + open/quoted (any city), plus my own quotes; hides private data', async () => {
     await seed('9710000000', {});
     const session = await login(app, '+919710000000', 'professional');
     const res = await request(app).get('/api/v1/professional/enquiries').set('Authorization', `Bearer ${session.accessToken}`).expect(200);
 
     const { enquiries, canQuote } = res.body.data;
     expect(canQuote).toBe(true);
-    expect(enquiries.map((e: { code: string }) => e.code)).toEqual(['EN-A', 'EN-B', 'EN-F']); // newest first
-    expect(enquiries[0]).toMatchObject({ service: 'Multi-camera Site Project', status: 'open', quoteCount: 0, myQuote: null });
-    expect(enquiries[1]).toMatchObject({ quoteCount: 1, myQuote: null });
-    expect(enquiries[2].myQuote).toEqual(
+    // Newest first. Not: EN-C (other skill), EN-E (accepted), EN-G (other company).
+    expect(enquiries.map((e: { code: string }) => e.code)).toEqual(['EN-H', 'EN-D', 'EN-A', 'EN-B', 'EN-F']);
+    const byCode = (code: string) => enquiries.find((e: { code: string }) => e.code === code);
+    expect(byCode('EN-H')).toMatchObject({ city: null, status: 'open' });
+    expect(byCode('EN-A')).toMatchObject({ service: 'Multi-camera Site Project', status: 'open', quoteCount: 0, myQuote: null });
+    expect(byCode('EN-B')).toMatchObject({ quoteCount: 1, myQuote: null });
+    expect(byCode('EN-F').myQuote).toEqual(
       expect.objectContaining({ amount: 17500, etaDays: 4, customerStatus: 'approved', message: 'Includes material' }),
     );
     // Never sent: the customer, other professionals' quotes, the admin's flag.
