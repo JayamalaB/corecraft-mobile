@@ -71,6 +71,7 @@ class BookingModel {
     this.cancelReason,
     this.paymentMode,
     this.timeline = const [],
+    this.media = const [],
     this.basePrice = 0,
     this.visitCharge = 0,
     this.taxAmount = 0,
@@ -94,6 +95,7 @@ class BookingModel {
   final String? customerNote;
   final String? cancelReason;
   final List<TimelineEntryModel> timeline;
+  final List<String> media;
   final bool hasReview;
 
   bool get isActive => ['pending', 'assigned', 'in_progress'].contains(status);
@@ -128,6 +130,7 @@ class BookingModel {
       customerNote: json['customerNote'] as String?,
       cancelReason: json['cancelReason'] as String?,
       hasReview: json['hasReview'] as bool? ?? false,
+      media: (json['media'] as List<dynamic>? ?? []).cast<String>(),
       service: svcRaw is Map<String, dynamic> ? ServiceSnap.fromJson(svcRaw) : null,
       professional: proRaw is Map<String, dynamic> ? ProfessionalSnap.fromJson(proRaw) : null,
       timeline: (json['timeline'] as List<dynamic>? ?? [])

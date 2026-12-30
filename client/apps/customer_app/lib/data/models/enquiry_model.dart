@@ -72,6 +72,7 @@ class EnquiryModel {
     this.addressText,
     this.propertyType,
     this.quotes = const [],
+    this.media = const [],
     this.createdAt,
   });
 
@@ -86,6 +87,7 @@ class EnquiryModel {
   final String? addressText;
   final String? propertyType;
   final List<QuoteModel> quotes;
+  final List<String> media;
   final DateTime? createdAt;
 
   String get statusLabel => switch (status) {
@@ -118,6 +120,7 @@ class EnquiryModel {
       quotes: (json['quotes'] as List<dynamic>? ?? [])
           .map((q) => QuoteModel.fromJson(q as Map<String, dynamic>))
           .toList(),
+      media: (json['media'] as List<dynamic>? ?? []).cast<String>(),
       createdAt: json['createdAt'] != null ? DateTime.tryParse(json['createdAt'] as String) : null,
     );
   }

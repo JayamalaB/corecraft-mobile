@@ -16,6 +16,7 @@ import '../../modules/professionals/professional.model.js'; // registers schema 
 import { Notification } from '../../modules/notifications/notification.model.js';
 import { lookupPrice } from '../../modules/catalogue/catalogue.service.js';
 import { nextCode } from '../../modules/system/counter.model.js';
+import { upload } from '../../shared/middleware/upload.js';
 
 const router = Router();
 router.use(authenticate, requireRole('customer'));
@@ -428,6 +429,70 @@ router.post(
 
     await enquiry.save();
     res.json({ data: enquiry });
+  }),
+);
+
+// ── Media uploads ────────────────────────────────────────────────────────────
+
+function mediaUrl(req: Request, filename: string): string {
+  return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+}
+
+router.post(
+  '/bookings/:id/media',
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const file = (req as Request & { file?: { filename: string } }).file;
+    if (!file) throw AppError.badRequest('No file uploaded');
+    const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) });
+    if (!booking) throw AppError.notFound('Booking');
+    if (booking.media.length >= 5) throw AppError.badRequest('Maximum 5 images per booking');
+    const url = mediaUrl(req, file.filename);
+    booking.media.push(url);
+    await booking.save();
+    res.json({ data: { url, media: booking.media } });
+  }),
+);
+
+router.delete(
+  '/bookings/:id/media',
+  validateBody(z.object({ url: z.string() })),
+  asyncHandler(async (req, res) => {
+    const { url } = req.body as { url: string };
+    const booking = await Booking.findOne({ _id: req.params.id, customer: customerId(req) });
+    if (!booking) throw AppError.notFound('Booking');
+    booking.media = booking.media.filter((u: string) => u !== url);
+    await booking.save();
+    res.json({ data: { media: booking.media } });
+  }),
+);
+
+router.post(
+  '/enquiries/:id/media',
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const file = (req as Request & { file?: { filename: string } }).file;
+    if (!file) throw AppError.badRequest('No file uploaded');
+    const enquiry = await Enquiry.findOne({ _id: req.params.id, customer: customerId(req) });
+    if (!enquiry) throw AppError.notFound('Enquiry');
+    if (enquiry.media.length >= 5) throw AppError.badRequest('Maximum 5 images per enquiry');
+    const url = mediaUrl(req, file.filename);
+    enquiry.media.push(url);
+    await enquiry.save();
+    res.json({ data: { url, media: enquiry.media } });
+  }),
+);
+
+router.delete(
+  '/enquiries/:id/media',
+  validateBody(z.object({ url: z.string() })),
+  asyncHandler(async (req, res) => {
+    const { url } = req.body as { url: string };
+    const enquiry = await Enquiry.findOne({ _id: req.params.id, customer: customerId(req) });
+    if (!enquiry) throw AppError.notFound('Enquiry');
+    enquiry.media = enquiry.media.filter((u: string) => u !== url);
+    await enquiry.save();
+    res.json({ data: { media: enquiry.media } });
   }),
 );
 

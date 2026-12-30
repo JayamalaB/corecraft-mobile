@@ -2,8 +2,11 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:image_picker/image_picker.dart';
+
 import '../../../data/models/booking_model.dart';
 import '../../../data/repositories/booking_repository.dart';
+import '../../../widgets/media_section.dart';
 import '../../payment/presentation/payment_screen.dart';
 import '../../review/presentation/review_screen.dart';
 
@@ -266,6 +269,31 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
             const SizedBox(height: AppSpacing.lg),
           ],
+
+          // Photos
+          MediaSection(
+            mediaUrls: b.media,
+            readOnly: b.isCancelled,
+            onUpload: (XFile file) async {
+              final result = await context.read<BookingRepository>().uploadMedia(b.id, file);
+              result.fold(
+                (f) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+                ),
+                (_) => _load(),
+              );
+            },
+            onRemove: (String url) async {
+              final result = await context.read<BookingRepository>().removeMedia(b.id, url);
+              result.fold(
+                (f) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+                ),
+                (_) => _load(),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.lg),
 
           // Timeline
           if (b.timeline.isNotEmpty) ...[

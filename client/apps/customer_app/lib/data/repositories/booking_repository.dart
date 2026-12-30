@@ -1,6 +1,7 @@
 import 'package:core/core.dart';
 import 'package:dio/dio.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../models/booking_model.dart';
 
@@ -66,6 +67,36 @@ class BookingRepository {
         data: {'reason': reason},
       );
       return Right(BookingModel.fromJson(res.data?['data'] as Map<String, dynamic>));
+    } on DioException catch (e) {
+      return ApiClient.handleError(e);
+    }
+  }
+
+  Future<Either<Failure, List<String>>> uploadMedia(String bookingId, XFile file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+      });
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/customer/bookings/$bookingId/media',
+        data: formData,
+      );
+      final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+      return Right((data['media'] as List<dynamic>? ?? []).cast<String>());
+    } on DioException catch (e) {
+      return ApiClient.handleError(e);
+    }
+  }
+
+  Future<Either<Failure, List<String>>> removeMedia(String bookingId, String url) async {
+    try {
+      final res = await _dio.delete<Map<String, dynamic>>(
+        '/customer/bookings/$bookingId/media',
+        data: {'url': url},
+      );
+      final data = res.data?['data'] as Map<String, dynamic>? ?? {};
+      return Right((data['media'] as List<dynamic>? ?? []).cast<String>());
     } on DioException catch (e) {
       return ApiClient.handleError(e);
     }

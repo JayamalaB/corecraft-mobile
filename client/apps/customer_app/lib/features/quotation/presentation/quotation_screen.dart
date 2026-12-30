@@ -1,9 +1,11 @@
 ﻿import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../data/models/enquiry_model.dart';
 import '../../../data/repositories/enquiry_repository.dart';
+import '../../../widgets/media_section.dart';
 
 class QuotationScreen extends StatefulWidget {
   const QuotationScreen({super.key, required this.enquiryId});
@@ -157,6 +159,31 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 ],
               ],
             ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+
+          // Photos
+          MediaSection(
+            mediaUrls: e.media,
+            readOnly: e.status == 'closed',
+            onUpload: (XFile file) async {
+              final result = await context.read<EnquiryRepository>().uploadMedia(e.id, file);
+              result.fold(
+                (f) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+                ),
+                (_) => _load(),
+              );
+            },
+            onRemove: (String url) async {
+              final result = await context.read<EnquiryRepository>().removeMedia(e.id, url);
+              result.fold(
+                (f) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(f.message), backgroundColor: AppColors.error),
+                ),
+                (_) => _load(),
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.lg),
 

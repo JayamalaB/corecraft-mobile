@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import path from 'path';
 import pinoHttp from 'pino-http';
 import { env } from './config/env.js';
 import { requestId } from './shared/middleware/requestId.js';
@@ -11,6 +12,12 @@ import { generateOpenApiDocument } from './docs/registry.js';
 
 export function createApp() {
   const app = express();
+
+  // Trust reverse proxy (nginx on VPS) so req.protocol returns 'https'
+  app.set('trust proxy', true);
+
+  // Serve uploaded files
+  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
   // Security
   app.use(helmet());
