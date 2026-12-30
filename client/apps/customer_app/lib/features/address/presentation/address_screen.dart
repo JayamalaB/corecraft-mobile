@@ -25,6 +25,8 @@ class _AddressScreenState extends State<AddressScreen> {
   bool _showForm = false;
   DateTime? _scheduledAt;
   final List<XFile> _pickedFiles = [];
+  String? _dateError;
+  String? _addressError;
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ class _AddressScreenState extends State<AddressScreen> {
     if (time == null || !mounted) return;
     setState(() {
       _scheduledAt = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _dateError = null;
     });
   }
 
@@ -70,18 +73,20 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   Future<void> _book() async {
-    if (_selected == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select an address')),
-      );
-      return;
-    }
+    bool valid = true;
     if (_scheduledAt == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a date and time')),
-      );
-      return;
+      setState(() => _dateError = 'Please select a date and time');
+      valid = false;
     }
+    if (_selected == null && _addresses.isNotEmpty) {
+      setState(() => _addressError = 'Please select a service address');
+      valid = false;
+    }
+    if (_addresses.isEmpty) {
+      setState(() => _addressError = 'Please add at least one address');
+      valid = false;
+    }
+    if (!valid) return;
     final repo = context.read<BookingRepository>();
     final result = await repo.createBooking(
       serviceId: widget.service.id,
@@ -165,14 +170,18 @@ class _AddressScreenState extends State<AddressScreen> {
                             borderRadius:
                                 BorderRadius.circular(AppSpacing.radiusMd),
                             border: Border.all(
-                                color: _scheduledAt != null
-                                    ? AppColors.secondary
-                                    : AppColors.border),
+                                color: _dateError != null
+                                    ? AppColors.error
+                                    : _scheduledAt != null
+                                        ? AppColors.secondary
+                                        : AppColors.border),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.event_outlined,
-                                  color: AppColors.secondary),
+                              Icon(Icons.event_outlined,
+                                  color: _dateError != null
+                                      ? AppColors.error
+                                      : AppColors.secondary),
                               const SizedBox(width: AppSpacing.sm),
                               Text(
                                 _scheduledAt != null
@@ -188,6 +197,15 @@ class _AddressScreenState extends State<AddressScreen> {
                           ),
                         ),
                       ),
+                      if (_dateError != null) ...[
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(_dateError!,
+                              style: const TextStyle(
+                                  color: AppColors.error, fontSize: 12)),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.lg),
 
                       // Address
@@ -200,8 +218,20 @@ class _AddressScreenState extends State<AddressScreen> {
                         ..._addresses.map((a) => _AddressTile(
                               address: a,
                               selected: _selected?.id == a.id,
-                              onTap: () => setState(() => _selected = a),
+                              onTap: () => setState(() {
+                                _selected = a;
+                                _addressError = null;
+                              }),
                             )),
+                      if (_addressError != null) ...[
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(_addressError!,
+                              style: const TextStyle(
+                                  color: AppColors.error, fontSize: 12)),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.sm),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.add_location_alt_outlined),
@@ -472,7 +502,7 @@ class _AddAddressFormState extends State<_AddAddressForm> {
             const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 12),
       ),
       validator: required
-          ? (v) => (v == null || v.trim().isEmpty) ? 'Required' : null
+          ? (v) => (v == null || v.trim().isEmpty) ? 'Please enter your address' : null
           : null,
     );
   }
