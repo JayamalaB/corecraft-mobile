@@ -16,7 +16,7 @@ import {
   setAvailability,
   toAppProfile,
 } from '../../modules/professionals/professional.service.js';
-import { enquiriesForProfessional } from '../../modules/professionals/enquiries.service.js';
+import { editQuote, enquiriesForProfessional, sendQuote } from '../../modules/professionals/enquiries.service.js';
 import {
   cancelProfileRequest,
   createProfileRequest,
@@ -119,14 +119,43 @@ router.post(
   }),
 );
 
-// GET /api/v1/professional/enquiries — customer enquiries this partner may quote for (skill +
-// city, while active and online), plus the ones they already quoted on. Read only.
+// GET /api/v1/professional/enquiries — customer enquiries this partner may quote for (skill /
+// category, any city, while active and online), plus the ones they already quoted on.
 router.get(
   '/enquiries',
   asyncHandler(async (req, res) => {
     const found = await findProfessionalForUser(req.user!.sub);
     if (!found) throw AppError.notFound('Partner profile');
     res.json({ data: await enquiriesForProfessional(found) });
+  }),
+);
+
+// POST /api/v1/professional/enquiries/:id/quote — send my quote (one per partner per enquiry).
+// PUT  /api/v1/professional/enquiries/:id/quote — fix it while the customer hasn't decided.
+// Body: { amount: 14000, etaDays: 3, message?: "Includes 4 cameras" }. Both reply like GET /enquiries.
+const quoteSchema = z
+  .object({
+    amount: z.number().int('Enter the amount in whole rupees').min(1, 'Enter an amount').max(10_000_000, 'Amount is too large'),
+    etaDays: z.number().int().min(1, 'Enter at least 1 day').max(365, 'Enter 365 days or fewer'),
+    message: z.string().trim().max(500, 'Message is too long (500 characters max)').optional(),
+  })
+  .strict();
+router.post(
+  '/enquiries/:id/quote',
+  validateBody(quoteSchema),
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.status(201).json({ data: await sendQuote(found, req.params.id!, req.body as z.infer<typeof quoteSchema>) });
+  }),
+);
+router.put(
+  '/enquiries/:id/quote',
+  validateBody(quoteSchema),
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.json({ data: await editQuote(found, req.params.id!, req.body as z.infer<typeof quoteSchema>) });
   }),
 );
 

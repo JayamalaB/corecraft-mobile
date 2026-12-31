@@ -1,4 +1,6 @@
 import { Types } from 'mongoose';
+import { AppError } from '../../shared/errors/AppError.js';
+import { logger } from '../../shared/utils/logger.js';
 import { Professional } from './professional.model.js';
 import { companyScope } from './professional.service.js';
 
@@ -6,7 +8,8 @@ import { companyScope } from './professional.service.js';
 // customer posts a requirement; professionals reply with quotes (amount, message, etaDays).
 // One quote per professional per enquiry. Status: open → quoted → accepted (or closed).
 // Quotes are stored inside the enquiry: quotes [{ professional, amount, message, etaDays,
-// customerStatus, flagged, _id, createdAt }]. Read only here.
+// customerStatus, flagged, _id, createdAt }]. Partners send and fix their own quote here
+// (decided 31 Dec: one per partner, editable while the customer hasn't decided, no withdraw).
 
 type Doc = Record<string, unknown> & { _id: Types.ObjectId };
 
@@ -102,4 +105,101 @@ export async function enquiriesForProfessional(pro: Doc): Promise<{ enquiries: R
       };
     }),
   };
+}
+
+export interface QuoteInput {
+  amount: number; // whole rupees
+  etaDays: number;
+  message?: string;
+}
+
+/** The partner's quote in this enquiry (one per partner). */
+const myQuoteFilter = (pro: Doc) => ({ professional: pro._id });
+
+/**
+ * Sends the partner's quote: added inside the enquiry in the admin panel's format
+ * ({ _id, professional, amount, message, etaDays, customerStatus "pending", flagged false,
+ * createdAt }), and an "open" enquiry becomes "quoted" (guide: open → quoted → accepted).
+ * Only for active + online partners, for an open/quoted enquiry in their skills, once.
+ */
+export async function sendQuote(pro: Doc, enquiryId: string, input: QuoteInput) {
+  if (pro.status !== 'active') throw AppError.forbidden('Your account must be approved before you can send quotes.');
+  if (pro.isAvailable !== true) throw AppError.forbidden('Go online to send quotes.');
+  if (!Types.ObjectId.isValid(enquiryId)) throw AppError.notFound('Enquiry');
+  const db = Professional.db;
+  const scope = companyScope(pro);
+  const _id = new Types.ObjectId(enquiryId);
+  const services = await servicesForSkills(pro, scope);
+
+  const enquiry = (await db.collection('enquiries').findOne({ _id, ...scope, service: { $in: services } })) as Doc | null;
+  if (!enquiry) throw AppError.notFound('Enquiry');
+
+  const now = new Date();
+  const result = await db.collection('enquiries').updateOne(
+    // The filter makes it safe: never a second quote, even if two taps arrive together.
+    { _id, ...scope, status: { $in: TAKES_QUOTES }, quotes: { $not: { $elemMatch: myQuoteFilter(pro) } } },
+    {
+      $push: {
+        quotes: {
+          _id: new Types.ObjectId(),
+          professional: pro._id,
+          amount: input.amount,
+          message: input.message?.trim() ?? '',
+          etaDays: input.etaDays,
+          customerStatus: 'pending',
+          flagged: false,
+          createdAt: now,
+        },
+      } as never,
+      $set: { updatedAt: now },
+    },
+  );
+  if (result.matchedCount === 0) {
+    const quoted = (Array.isArray(enquiry.quotes) ? (enquiry.quotes as Doc[]) : []).some(
+      (q) => String(q.professional) === pro._id.toString(),
+    );
+    throw AppError.conflict(
+      quoted ? 'You have already sent a quote for this enquiry.' : 'This enquiry is no longer taking quotes.',
+    );
+  }
+  await db.collection('enquiries').updateOne({ _id, status: 'open' }, { $set: { status: 'quoted' } });
+  logger.info({ professional: String(pro._id), enquiry: enquiryId, amount: input.amount }, 'Professional sent a quote');
+  return enquiriesForProfessional(pro);
+}
+
+/**
+ * Fixes the partner's own quote (amount, days, message) while the customer hasn't decided
+ * and the enquiry still takes quotes. Same fields, nothing new is added.
+ */
+export async function editQuote(pro: Doc, enquiryId: string, input: QuoteInput) {
+  if (pro.status !== 'active') throw AppError.forbidden('Your account must be approved before you can change quotes.');
+  if (!Types.ObjectId.isValid(enquiryId)) throw AppError.notFound('Enquiry');
+  const db = Professional.db;
+  const scope = companyScope(pro);
+  const _id = new Types.ObjectId(enquiryId);
+
+  const enquiry = (await db.collection('enquiries').findOne({ _id, ...scope, 'quotes.professional': pro._id })) as Doc | null;
+  if (!enquiry) throw AppError.notFound('Your quote');
+
+  const result = await db.collection('enquiries').updateOne(
+    {
+      _id,
+      ...scope,
+      status: { $in: TAKES_QUOTES },
+      quotes: { $elemMatch: { ...myQuoteFilter(pro), customerStatus: { $nin: ['approved', 'rejected'] } } },
+    },
+    {
+      $set: {
+        'quotes.$.amount': input.amount,
+        'quotes.$.etaDays': input.etaDays,
+        'quotes.$.message': input.message?.trim() ?? '',
+        updatedAt: new Date(),
+      },
+    },
+  );
+  if (result.matchedCount === 0) {
+    throw AppError.conflict('The customer has already decided, so this quote can no longer be changed.');
+  }
+  logger.info({ professional: String(pro._id), enquiry: enquiryId, amount: input.amount }, 'Professional changed a quote');
+  return enquiriesForProfessional(pro);
 }
