@@ -95,6 +95,12 @@ void main() {
     expect(changes(name: ' Murugan Selvam '), {'name': 'Murugan Selvam'});
   });
 
+  test('the reject reason always ends with a full stop', () {
+    expect(withFullStop('please send your full name as on Aadhaar'), 'please send your full name as on Aadhaar.');
+    expect(withFullStop('Photo is blurry.'), 'Photo is blurry.');
+    expect(withFullStop('Wrong city?'), 'Wrong city?');
+  });
+
   test('a request from the server: changes, status and when to show the result', () {
     final waiting = ProfileRequest.fromJson(_pending());
     expect(waiting.isWaiting, isTrue);

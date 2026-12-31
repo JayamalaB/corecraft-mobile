@@ -207,7 +207,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               color: AppColors.error,
               icon: Icons.error_outline,
               text: 'Your last request was not approved'
-                  '${last.rejectReason != null ? ': ${last.rejectReason}' : '.'} You can send it again.',
+                  '${last.rejectReason != null ? ': ${withFullStop(last.rejectReason!)}' : '.'} You can send it again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -434,3 +434,8 @@ class ProfileRequestBanner extends StatelessWidget {
     );
   }
 }
+
+/// Adds a full stop when the admin's reason doesn't already end with one,
+/// so "...as on Aadhaar" + "You can send it again." reads as two sentences.
+String withFullStop(String text) =>
+    RegExp(r'[.!?]$').hasMatch(text) ? text : '$text.';
