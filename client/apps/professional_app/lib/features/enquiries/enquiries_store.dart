@@ -83,6 +83,9 @@ class Enquiry {
 
   /// Still takes quotes (admin guide: open → quoted → accepted / closed).
   bool get isOpen => status == 'open' || status == 'quoted';
+
+  /// The partner may fix their quote while the customer hasn't decided (decided 31 Dec).
+  bool get canEditMyQuote => isOpen && myQuote != null && myQuote!.answer == QuoteAnswer.pending;
 }
 
 enum EnquiriesLoadState { idle, loading, loaded, error }
@@ -105,6 +108,9 @@ class EnquiriesStore extends ChangeNotifier {
   /// Simple text for the last loading error.
   String? errorMessage;
 
+  /// True while a quote is being sent or changed.
+  bool busy = false;
+
   /// Enquiries the partner hasn't quoted on yet.
   List<Enquiry> get newEnquiries => enquiries.where((e) => e.myQuote == null && e.isOpen).toList();
 
@@ -121,11 +127,7 @@ class EnquiriesStore extends ChangeNotifier {
     notifyListeners();
     try {
       final res = await _dio.get<Map<String, dynamic>>('/professional/enquiries');
-      final data = res.data?['data'] as Map<String, dynamic>? ?? const {};
-      enquiries = [
-        for (final e in (data['enquiries'] as List? ?? const []).whereType<Map<String, dynamic>>()) Enquiry.fromJson(e),
-      ];
-      canQuote = data['canQuote'] == true;
+      _apply(res.data?['data'] as Map<String, dynamic>?);
       savedAt = OfflineCache.savedAt(res);
       errorMessage = null;
       state = EnquiriesLoadState.loaded;
@@ -142,6 +144,57 @@ class EnquiriesStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _apply(Map<String, dynamic>? data) {
+    enquiries = [
+      for (final e in (data?['enquiries'] as List? ?? const []).whereType<Map<String, dynamic>>()) Enquiry.fromJson(e),
+    ];
+    canQuote = data?['canQuote'] == true;
+  }
+
+  /// Sends the partner's quote (one per enquiry). Returns an error message, or null when sent.
+  Future<String?> sendQuote(String enquiryId, {required int amount, required int etaDays, String? message}) => _writeQuote(
+        () => _dio.post<Map<String, dynamic>>('/professional/enquiries/$enquiryId/quote',
+            data: _quoteBody(amount, etaDays, message)),
+        'Could not send your quote. Please try again.',
+      );
+
+  /// Fixes the partner's quote while the customer hasn't decided. Returns an error message, or null.
+  Future<String?> editQuote(String enquiryId, {required int amount, required int etaDays, String? message}) => _writeQuote(
+        () => _dio.put<Map<String, dynamic>>('/professional/enquiries/$enquiryId/quote',
+            data: _quoteBody(amount, etaDays, message)),
+        'Could not change your quote. Please try again.',
+      );
+
+  static Map<String, Object> _quoteBody(int amount, int etaDays, String? message) => {
+        'amount': amount,
+        'etaDays': etaDays,
+        if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
+      };
+
+  Future<String?> _writeQuote(Future<Response<Map<String, dynamic>>> Function() call, String fallback) async {
+    if (busy) return fallback;
+    busy = true;
+    notifyListeners();
+    String? error;
+    try {
+      final res = await call();
+      _apply(res.data?['data'] as Map<String, dynamic>?);
+      savedAt = null;
+      errorMessage = null;
+      state = EnquiriesLoadState.loaded;
+    } on DioException catch (e) {
+      error = friendlyError(e, fallback);
+      // The enquiry may have changed (already quoted, customer decided): show the latest.
+      if (e.response?.statusCode == 409 || e.response?.statusCode == 404) {
+        busy = false;
+        await load(force: true);
+      }
+    }
+    busy = false;
+    notifyListeners();
+    return error;
+  }
+
   /// Forget everything on logout.
   void clear() {
     state = EnquiriesLoadState.idle;
@@ -149,6 +202,7 @@ class EnquiriesStore extends ChangeNotifier {
     canQuote = false;
     savedAt = null;
     errorMessage = null;
+    busy = false;
     notifyListeners();
   }
 }
