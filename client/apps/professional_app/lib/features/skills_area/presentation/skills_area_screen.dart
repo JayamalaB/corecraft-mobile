@@ -267,10 +267,11 @@ class _MySkillsView extends StatelessWidget {
                   Text(me.city!, style: GoogleFonts.inter(fontSize: 15, color: AppColors.textPrimary)),
                   const SizedBox(height: AppSpacing.lg),
                 ],
-                Text(
-                  'To change your skills or area, please contact the CoreCraft team.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(fontSize: 13.5, height: 1.45, color: AppColors.textSecondary),
+                // Changes go to the CoreCraft team for approval (Edit my profile).
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/profile/edit'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Change my skills or city'),
                 ),
               ],
             ),

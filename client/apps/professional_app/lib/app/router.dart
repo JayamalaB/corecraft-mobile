@@ -12,6 +12,7 @@ import '../features/join/join_screen.dart';
 import '../features/kyc/presentation/kyc_screen.dart';
 import '../features/login/presentation/login_screen.dart';
 import '../features/my_jobs/presentation/my_jobs_screen.dart';
+import '../features/profile_edit/edit_profile_screen.dart';
 import '../features/profile_ratings/presentation/profile_ratings_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/skills_area/presentation/skills_area_screen.dart';
@@ -51,6 +52,11 @@ final GoRouter professionalRouter = GoRouter(
     GoRoute(
       path: '/reviews',
       builder: (_, __) => const ReviewsScreen(),
+    ),
+    GoRoute(
+      // Edit details and skills → sent to the CoreCraft team for approval.
+      path: '/profile/edit',
+      builder: (_, __) => const EditProfileScreen(),
     ),
     GoRoute(
       path: '/settings',

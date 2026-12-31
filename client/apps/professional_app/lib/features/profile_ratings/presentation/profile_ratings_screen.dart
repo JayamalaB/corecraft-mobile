@@ -9,6 +9,8 @@ import '../../../shared/widgets/partner_ui.dart';
 import '../../account/account_gate.dart';
 import '../../help/help_sheet.dart';
 import '../../my_profile/my_profile_store.dart';
+import '../../profile_edit/edit_profile_screen.dart';
+import '../../profile_edit/profile_request.dart';
 import '../data/profile_demo_data.dart';
 
 /// Profile tab (mock page 11): rating summary, recent reviews, settings links and log out.
@@ -70,6 +72,10 @@ class ProfileRatingsScreen extends StatelessWidget {
     if (store.state == MyProfileState.idle) {
       WidgetsBinding.instance.addPostFrameCallback((_) => store.load());
     }
+    final requests = getIt<ProfileRequestStore>();
+    if (requests.state == ProfileRequestState.idle) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => requests.load());
+    }
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) => _buildFor(context, _merge(store.profile, store.ratings), store.profile),
@@ -86,13 +92,20 @@ class ProfileRatingsScreen extends StatelessWidget {
             child: RefreshIndicator(
               onRefresh: () {
                 final store = getIt<MyProfileStore>();
-                return refreshOrTell(context, () => store.load(force: true), gotFresh: () => store.isFresh);
+                final requests = getIt<ProfileRequestStore>();
+                // Both: an approved request shows up as new details on the profile.
+                return refreshOrTell(
+                  context,
+                  () => Future.wait([store.load(force: true), requests.load(force: true)]),
+                  gotFresh: () => store.isFresh,
+                );
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(20),
                 children: [
                   if (me != null) ...[
+                    const ProfileRequestBanner(),
                     _MyDetailsCard(me: me),
                     const SizedBox(height: AppSpacing.lg),
                   ],
@@ -121,6 +134,14 @@ class ProfileRatingsScreen extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     child: Column(
                       children: [
+                        if (me != null) ...[
+                          _MenuRow(
+                            label: 'Edit my details and skills',
+                            icon: Icons.edit_outlined,
+                            onTap: () => context.push('/profile/edit'),
+                          ),
+                          const Divider(height: 1),
+                        ],
                         _MenuRow(
                           label: me != null ? 'My skills and area' : 'Skills and service area',
                           icon: Icons.handyman_outlined,

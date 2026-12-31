@@ -15,6 +15,7 @@ import '../enquiries/enquiries_store.dart';
 import '../help/help_sheet.dart';
 import '../jobs/domain/jobs_store.dart';
 import '../my_profile/my_profile_store.dart';
+import '../profile_edit/profile_request.dart';
 
 /// Logs out and forgets this partner's data, then opens Login.
 void signOut(BuildContext context) {
@@ -22,6 +23,7 @@ void signOut(BuildContext context) {
   getIt<MyProfileStore>().clear();
   getIt<JobsStore>().clear();
   getIt<EnquiriesStore>().clear();
+  getIt<ProfileRequestStore>().clear();
   OfflineCache.clear(); // the next partner must never see this one's saved data
   context.go('/login');
 }
@@ -61,6 +63,8 @@ class _AccountGateState extends State<AccountGate> {
     if (jobs.state != JobsLoadState.idle) unawaited(jobs.load(force: true));
     final enquiries = getIt<EnquiriesStore>();
     if (enquiries.state != EnquiriesLoadState.idle) unawaited(enquiries.load(force: true));
+    final requests = getIt<ProfileRequestStore>();
+    if (requests.state != ProfileRequestState.idle) unawaited(requests.load(force: true));
   }
 
   Future<void> _checkAgain(BuildContext context) =>

@@ -27,6 +27,7 @@ class MyProfile {
     this.workingTo,
     this.skills = const [],
     this.skillIdCount = 0,
+    this.skillIds = const [],
     this.documentCount = 0,
     this.documents = const [],
   });
@@ -67,6 +68,10 @@ class MyProfile {
       workingTo: _nonEmpty(json['workingTo']),
       skills: skills.names,
       skillIdCount: skills.ids,
+      skillIds: [
+        for (final s in (json['skills'] as List? ?? const <Object>[]))
+          if (s is String && _objectId.hasMatch(s)) s,
+      ],
       documentCount: (json['documents'] as List?)?.length ?? 0,
       documents: [
         for (final d in (json['documents'] as List? ?? const []).whereType<Map<String, dynamic>>())
@@ -142,6 +147,9 @@ class MyProfile {
 
   /// Skills stored only as ids (names live in another collection).
   final int skillIdCount;
+
+  /// The skill (category) ids themselves, to pre-select them in Edit profile.
+  final List<String> skillIds;
   final int documentCount;
 
   /// KYC documents as the CoreCraft team recorded them (numbers come masked from the server).
@@ -181,6 +189,7 @@ class MyProfile {
         workingTo: workingTo,
         skills: skills,
         skillIdCount: skillIdCount,
+        skillIds: skillIds,
         documentCount: documentCount,
         documents: documents,
       );

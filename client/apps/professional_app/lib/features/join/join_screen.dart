@@ -203,7 +203,7 @@ class _JoinScreenState extends State<JoinScreen> {
         ),
       const SizedBox(height: AppSpacing.lg - 4),
       const FieldLabel('Years of experience'),
-      _YearsStepper(
+      YearsStepper(
         value: _store.experienceYears,
         onChanged: (v) => _store.update(() => _store.experienceYears = v),
       ),
@@ -414,8 +414,8 @@ class _Note extends StatelessWidget {
   }
 }
 
-class _YearsStepper extends StatelessWidget {
-  const _YearsStepper({required this.value, required this.onChanged});
+class YearsStepper extends StatelessWidget {
+  const YearsStepper({super.key, required this.value, required this.onChanged});
 
   final int value;
   final ValueChanged<int> onChanged;

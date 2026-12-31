@@ -7,6 +7,7 @@ import '../features/app_status/app_status.dart';
 import '../features/enquiries/enquiries_store.dart';
 import '../features/jobs/domain/jobs_store.dart';
 import '../features/my_profile/my_profile_store.dart';
+import '../features/profile_edit/profile_request.dart';
 import '../features/registration/domain/registration_draft.dart';
 import '../shared/offline_cache.dart';
 
@@ -44,6 +45,8 @@ Future<void> configureDependencies(AppConfig config) async {
     ..registerLazySingleton<MyProfileStore>(() => MyProfileStore(getIt<Dio>()))
     // Customer enquiries the partner may quote for (GET /professional/enquiries).
     ..registerLazySingleton<EnquiriesStore>(() => EnquiriesStore(getIt<Dio>()))
+    // Profile/skill changes waiting for the CoreCraft team's approval (/professional/profile-request).
+    ..registerLazySingleton<ProfileRequestStore>(() => ProfileRequestStore(getIt<Dio>()))
     // CoreCraft support phone / WhatsApp from the admin panel (settings.app), for Help.
     ..registerLazySingleton<SupportInfo>(() => SupportInfo(getIt<Dio>()));
 }
