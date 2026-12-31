@@ -164,6 +164,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         } else if (_requests.state == ProfileRequestState.idle ||
             (_requests.state == ProfileRequestState.loading && request == null && !_requests.enabled)) {
           body = const Center(child: CircularProgressIndicator());
+        } else if (_requests.state == ProfileRequestState.error && !_requests.enabled) {
+          // Couldn't ask the server (no network / server down): say so, don't pretend editing is closed.
+          body = EmptyView(
+            icon: Icons.cloud_off_outlined,
+            title: "Couldn't load your profile requests",
+            message: 'Check your internet connection and try again.',
+            actionLabel: 'Try again',
+            action: () => _requests.load(force: true),
+          );
         } else if (!_requests.enabled) {
           body = _ClosedView(onHelp: () => showHelpSheet(context));
         } else if (request != null && request.isWaiting) {
