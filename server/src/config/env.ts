@@ -17,6 +17,10 @@ const envSchema = z.object({
   // Folder where partners' uploaded files (KYC photos) are kept. Empty = the server's own
   // uploads/ folder (server/uploads). Never inside dist/: a deploy replaces dist/.
   FILES_DIR: z.string().default(''),
+  // Partner profile/skill change requests (new `partnerrequests` collection, 31 Dec).
+  // "on" / "off"; empty = on only in development and tests, so the live server writes
+  // nothing there until the admin team agrees and adds PARTNER_REQUESTS=on.
+  PARTNER_REQUESTS: z.enum(['on', 'off', '']).default(''),
   // Public address of this server, used to build the full file link saved in the DB
   // (e.g. https://chat.neuralarc.com). Empty = taken from the request.
   PUBLIC_BASE_URL: z.string().default(''),

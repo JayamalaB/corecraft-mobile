@@ -18,6 +18,11 @@ import {
 } from '../../modules/professionals/professional.service.js';
 import { enquiriesForProfessional } from '../../modules/professionals/enquiries.service.js';
 import {
+  cancelProfileRequest,
+  createProfileRequest,
+  latestProfileRequest,
+} from '../../modules/professionals/requests.service.js';
+import {
   JOIN_DOC_TYPES,
   joinOptions,
   registerProfessional,
@@ -202,6 +207,50 @@ router.get('/earnings/history', stub);
 // TODO: implement GET/PUT /profile — professional profile
 router.get('/profile', stub);
 router.put('/profile', stub);
+
+// Profile/skill changes need the CoreCraft team's approval (31 Dec): the partner sends a
+// request (new `partnerrequests` collection); their record changes only when the admin approves.
+// GET    /profile-request → { enabled, request: latest or null }
+// POST   /profile-request → send one (only the fields that change are kept); one waiting at a time
+// DELETE /profile-request → withdraw the waiting one
+const profileRequestSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter your full name').max(80).optional(),
+    email: z.union([z.literal(''), z.string().trim().email('Enter a valid email').max(120)]).optional(),
+    city: z.string().trim().min(1, 'Pick your city').max(80).optional(),
+    experienceYears: z.number().int().min(0).max(60).optional(),
+    address: z.string().trim().max(300).optional(),
+    bio: z.string().trim().max(500).optional(),
+    skills: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).min(1, 'Pick at least one skill').max(10).optional(),
+  })
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, 'Nothing to change');
+router.get(
+  '/profile-request',
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.json({ data: await latestProfileRequest(found) });
+  }),
+);
+router.post(
+  '/profile-request',
+  validateBody(profileRequestSchema),
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    const request = await createProfileRequest(found, req.body as z.infer<typeof profileRequestSchema>);
+    res.status(201).json({ data: { enabled: true, request } });
+  }),
+);
+router.delete(
+  '/profile-request',
+  asyncHandler(async (req, res) => {
+    const found = await findProfessionalForUser(req.user!.sub);
+    if (!found) throw AppError.notFound('Partner profile');
+    res.json({ data: { enabled: true, request: await cancelProfileRequest(found) } });
+  }),
+);
 
 // TODO: implement GET /profile/ratings — reviews received
 router.get(
